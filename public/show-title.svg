@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 460 310">
+ <title>억까 퀴즈쇼</title>
+ <defs>
+  <g id="row1" fill-rule="evenodd">
+   <path d="M28 0A27 27 0 1 0 28 54A27 27 0 1 0 28 0 M28 16A11 11 0 1 0 28 38A11 11 0 1 0 28 16 M59 18H68V0H84V55H68V35H59Z M10 61H84V96H64V78H10Z"/>
+   <path transform="translate(95)" d="M1 6H28V72H12V23H1Z M34 6H61V72H45V23H34Z M68 0H86V33H99V51H86V94H68Z"/>
+   </g>
+  <g id="row2" fill-rule="evenodd"><path transform="translate(0)" d="M3 2H61L57 48H39L40 38H5V24H42L43 17H3Z M0 53L64 50V66L39 68V92H20V69L0 70Z M70 0H88V95H70Z"/>
+   <path transform="translate(99)" d="M7 3H87V21H59L57 26L94 52L81 67L46 41L11 67L-1 51L31 29L35 21H7Z M0 74H94V92H0Z"/>
+
+   <path transform="translate(202)" d="M38 0H62L59 16L96 45L81 59L47 33L13 60L-1 46L34 17Z M0 76H22V58H41V76H55V58H74V76H96V94H0Z"/>
+  </g>
+  <g id="letters">
+   <use xlink:href="#row1" transform="translate(100 16) scale(1.30)"/>
+   <use xlink:href="#row2" transform="translate(34 146) scale(1.30)"/>
+  </g>
+ </defs>
+ <g transform="rotate(-5 230 150)" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="#170f29" stroke="#170f29" stroke-width="13">
+   <use xlink:href="#letters" x="4" y="10"/>
+   <use xlink:href="#letters" x="2" y="6"/>
+   <use xlink:href="#letters"/>
+  </g>
+  <use xlink:href="#row1" transform="translate(100 16) scale(1.30)" fill="#fff" stroke="white" stroke-width="2.6"/>
+  <use xlink:href="#row2" transform="translate(34 146) scale(1.30)" fill="#ffdb36" stroke="#ffdb36" stroke-width="2.6"/>
+  <g stroke="#ffeb96" stroke-width="7" fill="none">
+   <path d="M69 64l-22 -21M58 85L25 79M68 106l-22 10"/>
+   <path d="M390 110Q388 77 363 76Q388 74 390 44Q393 74 420 76Q394 77 390 110" fill="#ffda35" stroke="#180f2d" stroke-width="5"/>
+  </g>
+ </g>
+</svg>

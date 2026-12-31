@@ -1,3 +1,4 @@
+import {present,flashback,finale} from './studio.js';
 const $ = s => document.querySelector(s);
 const icon = name => '<svg class="ico" aria-hidden="true"><use href="#i-'+name+'"/></svg>';
 const escapeHTML = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -8,16 +9,26 @@ function save(key,value) {
   try {localStorage['qp-'+key]=JSON.stringify(value);} catch {}
 }
 const schema = {
-  pack:[[1,'넌센스·억까'],[0,'기존 문제']],
+  pack:[[2,'억까 퀴즈쇼'],[1,'넌센스·억까'],[0,'기존 문제']],
   level:[[1,'쉬움'],[2,'보통'],[3,'어려움'],[4,'극악']],
   limit:[[5,'5초'],[10,'10초'],[15,'15초'],[30,'30초'],[0,'무제한']],
   count:[5,10,15,20,30].map(n=>[n,n+'개'])
 };
-const config={pack:1,level:2,limit:15,count:10};
+const routes=['classic','laugh','show'];
+const pack=routes.indexOf(new URLSearchParams(location.search).get('pack'));
+const studio=pack<0 || pack===2;
+const config={pack:studio?2:pack,level:2,limit:15,count:10};
+const classicLevels=schema.level;
+const showLevels=[[1,'순한맛'],[2,'매운맛'],[3,'불맛'],[4,'나락']];
+if(studio) schema.level=showLevels;
+const packCounts=$('#packs').dataset;
+const packSize=v=>packCounts[routes[v]];
+const configKey=studio?'broadcast':'config';
 const packName=()=>schema.pack.find(([value])=>value===config.pack)[1];
 const names=['',...schema.level.map(([,name])=>name)];
 const modal=$('#modal');
-const recent=read('history',[]);
+const historyKey=studio?'broadcast-history':'history';
+const recent=read(historyKey,[]);
 let stage='setup',sound=read('audio',true),context,timer,toastTimer,runId=0;
 let question=null,feedback=null,busy=false,token='',deadline=0,seen=Array.isArray(recent)?recent:[];
 const results=[];
@@ -31,28 +42,33 @@ function face(level) {
   return '<svg class="face" viewBox="0 0 36 34" fill="none" stroke="#201b25" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes[level-1]+'</svg>';
 }
 function options(){
-  const saved={...read('config',{})};
-  const link=new URLSearchParams(location.search).get('pack');
-  if(link==='laugh'||link==='classic')saved.pack=Number(link==='laugh');
+  const saved=read(configKey,{})||{};
+  document.body.classList.toggle('studio',studio);
+  if(!studio){
+    document.title='넌센스 억까퀴즈 · 퀴즈팝';
+    $('h1 img').src='/title.svg';
+    $('h1 img').height=244;
+    $('h1 img').alt='넌센스 억까퀴즈';
+    $('.mascot').src='/pop.svg';
+    $('#start').innerHTML='퀴즈 시작'+icon('go');
+    $('.total').textContent=packName()+' '+packSize(config.pack)+'문제';
+  }
+  $('#switch').onclick=()=>popup('퀴즈 선택',schema.pack.map(([v,label])=>
+    '<a class="pickPack'+(v===config.pack?' current':'')+'" href="/?pack='+routes[v]+'">'+label+
+    '<small>'+packSize(v)+'문제</small>'+icon('go')+'</a>').join(''));
   for(const [key,values] of Object.entries(schema)) {
+    if(key==='pack')continue;
     if(values.some(([v])=>v===saved[key])) config[key]=saved[key];
     const group=$('#'+key+'s');
     for(const [value,label] of values) {
       const btn=document.createElement('button');
       btn.innerHTML=(key==='level'?face(value):'')+label;
-      if(key==='pack') {
-        const count=document.createElement('small');
-        count.textContent=group.dataset[value?'laugh':'classic'];
-        count.setAttribute('aria-label',count.textContent+'문제');
-        btn.append(count);
-      }
       btn.setAttribute('aria-pressed',value===config[key]);
       btn.onclick=()=>{
         if(busy)return;
         config[key]=value;
         for(const el of group.children) el.setAttribute('aria-pressed',el===btn);
-        if(key==='pack' && link)history.replaceState(null,'','/?pack='+(value?'laugh':'classic'));
-        save('config',config);
+        save(configKey,config);
         tone('click');
       };
       group.append(btn);
@@ -96,6 +112,7 @@ function show(id) {
   stage=id;
   for (const el of document.querySelectorAll('main section')) el.hidden=el.id!==id;
   $('#board').hidden=id==='game';
+  $('#switch').hidden=id!=='setup';
   window.scrollTo(0,0);
 }
 function popup(title,content) {
@@ -114,7 +131,7 @@ function home(){
 }
 function exitGame(){
   if(stage!=='game')return home();
-  popup('그만 풀까요?','<p class="sub">진행 중인 기록은 저장되지 않아요.</p><div class="split"><button id="stop" class="secondary">그만하기</button><button id="stay" class="primary">계속 풀기</button></div>');
+  popup(studio?'녹화 그만할까요?':'그만 풀까요?','<p class="sub">진행 중인 기록은 저장되지 않아요.</p><div class="split"><button id="stop" class="secondary">그만하기</button><button id="stay" class="primary">계속 풀기</button></div>');
   $('#stop').onclick=home;
   $('#stay').onclick=()=>modal.close();
 }
@@ -151,8 +168,12 @@ function render(q) {
   question=q;
   feedback=null;
   seen=seen.filter(x=>x!==q.id).slice(-399).concat(q.id);
-  save('history',seen);
+  save(historyKey,seen);
   $('#feedback').hidden=true;
+  $('.answers').hidden=false;
+  $('#game').classList.remove('aired');
+  $('#buzz').hidden=!studio;
+  if(studio)$('#buzz').textContent='화제성 '+(results.at(-1)?.hits??0)+'점';
   $('#progress').textContent='Q'+String(q.index+1).padStart(2,'0');
   $('#remaining').textContent='/ '+config.count;
   $('.track div').style.width=(q.index+1)*100/config.count+'%';
@@ -194,22 +215,28 @@ async function submit(index) {
     feedback=f;
     const right=f.choice===f.correct;
     results.push({question,...f});
-    tone(right?'yes':'no');
-    for (const [i,btn] of buttons.entries()){
-      btn.classList.remove('picked');
-      if(i===f.correct||i===f.choice) {
-        const correct=i===f.correct;
-        btn.classList.add(correct?'correct':'wrong');
-        if (f.showOrder) btn.insertAdjacentHTML('beforeend',icon(correct?'yes':'close'));
-        else btn.firstChild.innerHTML=icon(correct?'yes':'close');
-        btn.firstChild.setAttribute('aria-label',correct?'정답':'오답');
+    if(studio) {
+      tone(f.story.points>=30?'yes':'no');
+      present(results.at(-1),{popup,tone,modal});
+    } else {
+      tone(right?'yes':'no');
+      for (const [i,btn] of buttons.entries()){
+        btn.classList.remove('picked');
+        if(i===f.correct||i===f.choice) {
+          const correct=i===f.correct;
+          btn.classList.add(correct?'correct':'wrong');
+          if (f.showOrder) btn.insertAdjacentHTML('beforeend',icon(correct?'yes':'close'));
+          else btn.firstChild.innerHTML=icon(correct?'yes':'close');
+          btn.firstChild.setAttribute('aria-label',correct?'정답':'오답');
+        }
       }
+      $('#feedback b').textContent=f.choice<0?'시간 초과!':right?'정답!':'땡!';
+      $('#feedback b').classList.toggle('miss',!right);
+      $('#feedback p span').textContent=f.why;
     }
-    $('#feedback b').textContent=f.choice<0?'시간 초과!':right?'정답!':'땡!';
-    $('#feedback b').classList.toggle('miss',!right);
-    $('#feedback p span').textContent=f.why;
-    $('#next').innerHTML=(f.result?'결과 보기':'다음 문제')+icon('go');
+    $('#next').innerHTML=(f.result?'결과 보기':studio?'다음 질문':'다음 문제')+icon('go');
     $('#next').disabled=false;
+    $('#defend').disabled=false;
     $('#feedback').hidden=false;
     busy=false;
     if($('#next').getBoundingClientRect().bottom>innerHeight-10)$('#next').scrollIntoView({block:'nearest'});
@@ -221,6 +248,7 @@ async function advance() {
   const id=runId;
   busy=true;
   $('#next').disabled=true;
+  $('#defend').disabled=true;
   try{
     const q=await call('next',{token,index:question.index+1});
     if(id===runId)render(q);
@@ -238,23 +266,23 @@ function finish(r) {
   const heading=r.hits===config.count?'억까도 못 막은 만점!':r.hits>=config.count*.7?'눈치가 거의 초능력!':r.hits>=config.count*.4?'제법 치는데요?':'상식이 너무 풍부해요!';
   const rank=r.place?'<div>순위<b>'+r.place+'위</b></div>':'';
   const percent=r.total===1?'첫 도전자':'상위 '+r.percent+'%';
-  $('#result').innerHTML='<img src="/pop.svg" alt=""><h2>'+heading+'</h2>'+
-    '<p class="score"><strong>'+r.hits+'</strong> / '+config.count+'</p>'+
+  $('#result').innerHTML=(studio?finale(r,results):'<img src="/pop.svg" alt=""><h2>'+heading+'</h2>'+
+    '<p class="score"><strong>'+r.hits+'</strong> / '+config.count+'</p>')+
     '<p class="sub">'+escapeHTML(r.nickname)+' · '+packName()+' · '+names[config.level]+' · '+(config.limit?config.limit+'초':'무제한')+(r.personalBest?' · 내 최고 기록!':'')+'</p>'+
     '<div class="stats"><div>'+r.total.toLocaleString()+'명 중<b>'+percent+'</b></div>'+rank+'<div>풀이 시간<b>'+time(r.elapsed)+'</b></div></div>'+
-    '<button class="primary" id="again">'+icon('again')+'한 판 더</button>'+
+    '<button class="primary" id="again">'+icon('again')+(studio?'재출연하기':'한 판 더')+'</button>'+
     '<div class="split"><button class="secondary" id="change">설정 변경</button><button class="secondary" id="review">다시 보기</button><button class="secondary" id="share">'+icon('share')+'공유</button></div>';
   show('result');
   $('#again').onclick=start;$('#change').onclick=home;
-  $('#review').onclick=()=>popup('문제 다시 보기',results.map(({question:q,choice,correct,why,showOrder},i)=>
+  $('#review').onclick=()=>studio?popup('방송 다시 보기',flashback(results)):popup('문제 다시 보기',results.map(({question:q,choice,correct,why,showOrder},i)=>
     '<div class="review"><b>'+(i+1)+'. '+escapeHTML(q.prompt)+'</b>'+
     (showOrder?'<ol>'+q.options.map(o=>'<li>'+escapeHTML(o)+'</li>').join('')+'</ol>':'')+
     '<p>정답 · '+(showOrder?(correct+1)+'번 ':'')+escapeHTML(q.options[correct])+'</p>'+
     (choice!==correct?'<p class="miss">내 답 · '+(choice<0?'시간 초과':escapeHTML(q.options[choice]))+'</p>':'')+
     '<div>'+escapeHTML(why)+'</div></div>').join(''));
   $('#share').onclick=async()=>{
-    const url=location.origin+'/?pack='+(config.pack?'laugh':'classic');
-    const text='퀴즈팝 '+packName()+' · '+names[config.level]+' · '+r.hits+'/'+config.count+' 정답 · '+percent+(r.place?' · '+r.place+'위':'');
+    const url=location.origin+'/?pack='+routes[config.pack];
+    const text='퀴즈팝 '+packName()+' · '+names[config.level]+' · '+(studio?'화제성 '+r.hits+'점':r.hits+'/'+config.count+' 정답')+' · '+percent+(r.place?' · '+r.place+'위':'');
     try {
       if(navigator.share)await navigator.share({text,url});
       else {await navigator.clipboard.writeText(text+' '+url);notify('결과와 링크를 복사했어요.');}
@@ -267,7 +295,14 @@ $('#board').onclick=()=>{
     '<select aria-label="'+['문제 모음','난이도','제한시간','문제 수'][i]+'" name="'+key+'">'+values.map(([v,label])=>'<option value="'+v+'"'+(config[key]===v?' selected':'')+'>'+label+'</option>').join('')+'</select>'
   ).join('');
   popup(icon('cup')+'랭킹 TOP 10','<div class="filters">'+filters+'</div><div id="scores"></div><p class="sub">같은 설정의 브라우저별 최고 기록이에요. 정답 수가 같으면 더 빨리 푼 순서로 정해요.</p>');
-  $('.filters').onchange=board;
+  $('.filters').onchange=e=>{
+    if(e.target.name==='pack'){
+      const sel=$('.filters select[name=level]');
+      const items=+e.target.value===2 ? showLevels : classicLevels;
+      for (const [i,label] of items) sel.options[i-1].text=label;
+    }
+    board();
+  };
   board();
 };
 async function board(){
@@ -275,10 +310,12 @@ async function board(){
   const node=$('#scores');
   node.innerHTML='<div class="empty">불러오는 중…</div>';
   const opts=Object.fromEntries([...$('.filters').children].map(el=>[el.name,+el.value]));
+  const isShow=opts.pack===2;
+  $('#modal .sub').textContent=isShow?'화제성이 높을수록 상위권! 답변마다 10·20·30·50점, 침묵은 0점이에요. 같은 설정에서 동점이면 더 빠른 기록이 앞서요.':'같은 설정의 브라우저별 최고 기록이에요. 정답 수가 같으면 더 빨리 푼 순서로 정해요.';
   try{
     const {list}=await call('board',opts);
     if(id!==boardRequest)return;
-    node.innerHTML=list.length?'<table><thead><tr><th>순위</th><th>닉네임</th><th>정답</th><th>시간</th></tr></thead><tbody>'+
+    node.innerHTML=list.length?'<table><thead><tr><th>순위</th><th>닉네임</th><th>'+(isShow?'화제성':'정답')+'</th><th>시간</th></tr></thead><tbody>'+
       list.map(s=>'<tr class="'+(s.mine?'mine':'')+'"><td><span class="place p'+s.place+'">'+s.place+'</span></td><td>'+escapeHTML(s.nickname)+(s.mine?' (나)':'')+'</td><td>'+s.hits+'</td><td>'+time(s.elapsed)+'</td></tr>').join('')+
       '</tbody></table>':'<div class="empty">아직 기록이 없어요.<br>첫 1위에 도전해 보세요!</div>';
   }catch{

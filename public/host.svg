@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 460 300">
+<title>마이크를 든 팝이</title>
+<defs>
+ <path id="body" d="M117 116Q100 106 118 99L151 85L132 53Q125 39 142 42L181 52L188 19Q190 4 202 15L230 38L252 9Q260 -2 265 13L275 49L309 30Q324 22 320 38L309 76L348 77Q367 76 354 90L328 117L351 138Q366 149 347 152L312 156L319 194Q321 209 307 201L274 184L258 215Q251 231 242 214L226 186L193 211Q180 220 180 204L179 170L139 179Q125 183 131 167L147 135Z"/>
+ <clipPath id="cut"><use xlink:href="#body"/></clipPath>
+ <path id="shine" d="M0 -20Q3 -3 16 0Q3 3 0 20Q-3 3 -16 0Q-3 -3 0 -20Z"/>
+</defs>
+<style>
+@media(prefers-reduced-motion:no-preference){
+ #wink{transform-origin:274px 85px;animation:wink 6.5s infinite}
+ #star{transform-origin:72px 170px;animation:turn 4s ease-in-out infinite}
+ #hello{transform-origin:352px 122px;animation:wave 4s ease-in-out infinite}
+ @keyframes wink{0%,37%,41%,100%{transform:scaleY(1)} 39%{transform:scaleY(.05)}}
+ @keyframes wave{0%,64%,84%,100%{transform:rotate(0)}69%,79%{transform:rotate(9deg)}74%{transform:rotate(-6deg)}}
+ @keyframes turn{0%,100%{transform:scale(1)}50%{transform:scale(.68)}}
+}
+</style>
+<g stroke="#201b25" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="#fff">
+ <ellipse cx="235" cy="286" rx="117" ry="6" stroke="none" fill="#160d32"/>
+ <g fill="none">
+  <path d="M207 169Q204 246 137 243M263 171Q257 234 325 251" stroke-width="14"/>
+  <path d="M159 105Q105 87 97 135M304 122Q360 153 378 95" stroke-width="12"/>
+ </g>
+ <!-- trailing sneaker -->
+ <g transform="translate(132 242) rotate(18)">
+  <path d="M12 -16Q-2 -21 -12 -18L-38 -30Q-60 -38 -65 -16Q-68 0 -48 10Q-33 20 -14 21L10 16Z" fill="#ffdb3f"/>
+  <path d="M-64 -21Q-61 -50 -34 -34Q-19 -26 -18 -9Q-31 -1 -47 -5L-61 -8Z"/>
+  <path d="M-64 -19Q-54 9 -10 8L9 4L11 16Q-42 33 -66 -4Q-70 -14 -64 -19Z"/>
+  <path d="M-12 -18L-16 -8M-3 -16L-5 -8" fill="none" stroke-width="4"/>
+  <rect x="6" y="-19" width="15" height="36" rx="7"/>
+ </g>
+ <!-- leading sneaker -->
+ <g transform="translate(316 250) rotate(-19)">
+  <path d="M-1 -14L18 -11Q19 -41 42 -39Q60 -36 61 -9L60 21H-7Q-17 1 -1 -14Z" fill="#ffda35"/>
+  <path d="M23 10Q18 -20 43 -26Q60 -29 62 -7V13Z"/>
+  <path d="M-9 9Q20 14 63 7L63 18Q31 28 -9 21Z"/>
+  <path d="M6 -8L13 -3M14 -14L21 -10" fill="none" stroke-width="4"/>
+  <rect x="-11" y="-23" width="32" height="13" rx="6"/>
+ </g>
+ <use xlink:href="#body" fill="#9361fd"/>
+ <path clip-path="url(#cut)" fill="#7144db" stroke="none" d="M97 81L164 123L154 154L196 148L199 183L237 165L250 191L269 166L300 182L294 148L331 141L313 112L365 65L375 239H103Z"/>
+ <use xlink:href="#body" fill="none"/>
+ <g transform="rotate(-9 236 112)">
+  <ellipse cx="212" cy="88" rx="24" ry="37"/>
+  <ellipse cx="221" cy="93" rx="11" ry="23" stroke="none" fill="#201b25"/>
+  <g id="wink"><path d="M257 83Q276 67 288 91Q271 84 256 94" fill="none" stroke-width="7"/></g>
+  <path d="M216 131Q246 143 279 116Q282 165 248 165Q224 165 216 131" fill="#201b25"/>
+  <path d="M239 154Q256 135 275 136Q273 163 252 164Q241 163 239 154" fill="#ff7899" stroke-width="3.5"/>
+  <path d="M258 147L264 138" stroke-width="3.5"/>
+  <path d="M210 136l9 -10" fill="none" stroke-width="5"/>
+  <g stroke="#ff91af" stroke-width="6">
+   <path d="M174 112l-6 9M187 114l-5 9M294 108l-5 8M306 109l-5 8"/>
+  </g>
+ </g>
+ <!-- bow tie, cue card and microphone -->
+ <g transform="translate(236 184) rotate(-6)" fill="#ff467b">
+  <path d="M0 0Q-39-31-36-9L-35 14Q-31 25 0 6Q36 27 36 11L36-12Q32-27 0 0Z"/>
+  <circle r="11" cy="1" fill="#ffbd35"/>
+ </g>
+ <g transform="translate(101 125) rotate(-15)">
+  <path d="M-47 -33H46L44 31H-47Z" fill="#fff6ff"/>
+  <path d="M-46 -31H44V-19H-46" fill="#f34a77" stroke="none"/>
+  <path d="M-32 -8H7M-31 3H-3M-31 14H20" stroke-width="4"/>
+  <path d="M16-6L23-4L31-10L32-2L41 2L32 7L29 16L22 10L12 13L16 5L12-1Z" fill="#ffdb35" stroke-width="3"/>
+  <path d="M-41 34Q-53 30-50 17L-48 2Q-39-6-33 5Q-28-4-22 5Q-13 0-9 11V25L-18 38Z"/>
+  <path d="M-33 5L-34 17M-22 5L-22 17" stroke-width="3"/>
+ </g>
+ <g id="hello">
+   <g transform="translate(376 88) rotate(-23)">
+     <path d="M-14-12L-10 55Q0 61 10 55L14-12Z" fill="#323350"/>
+     <circle cy="-24" r="29" fill="#f5eaff"/>
+     <path d="M-23-40Q-5-17 29-21M-28-29Q-4-7 25-11" fill="none" stroke-width="4"/>
+     <path d="M-12-41L-5-39M0-34L7-32M-15-12L-11-10" stroke-width="3"/>
+     <rect x="-18" y="2" width="36" height="11" fill="#ffda35" rx="4"/>
+     <path d="M-17 21Q-12 11 7 16L16 18Q28 25 19 32Q25 45 13 46Q11 55-2 50L-17 47Q-30 35-17 21Z"/>
+     <path d="M19 32L4 30M13 46L0 43" stroke-width="3"/>
+   </g>
+   <path d="M394 42L407 25M408 57L427 52" fill="none" stroke="#ffda35"/>
+ </g>
+ <path d="M90 67L62 55L76 43L47 19L95 33L81 46L102 57Z" fill="#ffda35" stroke-width="4"/>
+ <g id="star"><use xlink:href="#shine" transform="translate(40 175) rotate(-11)" fill="#ff8cae" stroke-width="4"/></g>
+ <use xlink:href="#shine" transform="translate(374 183) scale(.86)" fill="#ffda35" stroke-width="4"/>
+ <path d="M421 137l13 5M413 148l7 10M92 272l-24 5M101 280l-12 6" stroke-width="4.5"/>
+
+</g></svg>

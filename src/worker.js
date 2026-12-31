@@ -1,6 +1,6 @@
 // tools/build.mjs prepends the question bank. Only the current prompt is sent to the browser.
-const decks = [{},{}];
-const packOf=q=>Number(q.category.startsWith('laugh-'));
+const decks = [{},{},{}];
+const packOf=q=>q.stories ? 2 : Number(q.category.startsWith('laugh-'));
 for (const [id, q] of Object.entries(bank)) {
   const byCategory = decks[packOf(q)][q.d] ??= {};
   (byCategory[q.category] ??= []).push(id);
@@ -45,9 +45,9 @@ function nickname(player) {
   return first[n%16]+last[(n>>4)&15]+String((n>>>8)%100).padStart(2,'0');
 }
 function modeOf({level,limit,count,pack=0}) {
-  if (![0,1].includes(pack) || ![1,2,3,4].includes(level) || ![5,10,15,30,0].includes(limit) || ![5,10,15,20,30].includes(count))
+  if (![0,1,2].includes(pack) || ![1,2,3,4].includes(level) || ![5,10,15,30,0].includes(limit) || ![5,10,15,20,30].includes(count))
     fail(400,'게임 설정을 확인해 주세요.');
-  return (pack?'laugh-':'')+[level,limit,count].join('-');
+  return ['','laugh-','show-'][pack]+[level,limit,count].join('-');
 }
 async function leaders(db,mode,player) {
   const {results}=await db.prepare('SELECT nickname,hits,elapsed,player=? AS mine, RANK() OVER (ORDER BY hits DESC,elapsed) AS place FROM best WHERE mode=? ORDER BY hits DESC,elapsed,nickname LIMIT 10')
@@ -78,6 +78,23 @@ function next(g) {
   g.order=layouts ? layouts[g.variant].order : shuffle([0,1,2,3]);
   g.start=Date.now();
   g.feedback=null;
+}
+const silences = [
+  ['질문 도중 단독 묵념','길게 보시네요. 저도 이제 옆에서 같이 서 있으면 될까요?'],
+  ['출연자, 침묵으로 출연료 방어','무성 영화로 장르 바꿉니다. 자막팀만 퇴근 취소예요.'],
+  ['무응답 장면 무편집 확정','감독님, 이 부분 부모님께 보여 드리게 한 번 더 돌려 주세요.'],
+  ['제작진 질문에 정적으로 맞불','저쪽 마이크 배터리를 뺐는데 차이가 없네요.'],
+  ['대답 대신 긴급 눈싸움 돌입','카메라 감독님이 졌습니다. 안구 건조가 있으시대요.'],
+  ['말 한마디 없이 광고 직전까지 버텨','이렇게 된 이상 저희가 입 모양 보고 아무거나 넣겠습니다.'],
+  ['시청자들 “화면 멈춘 줄”','대답은 됐고요. 살아 계시면 눈 한 번만 깜빡여 주세요.'],
+  ['불리해지자 조용히 다큐로 전환','지금 보시는 장면은 위기를 감지한 출연자가 숨을 참는 모습입니다.']
+];
+function showFeedback(q,g,answer) {
+  const stories=g.order.map(i=>({...q.stories[i],points:[10,20,30,50][i]}));
+  const [title,mc]=silences[g.index%silences.length];
+  const story=answer<0 ? {title,mc,points:0} : stories[answer];
+  g.hits+=story.points;
+  return {choice:answer,hits:g.hits,story,stories};
 }
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 async function api(request,db,path,ctx) {
@@ -121,11 +138,15 @@ async function api(request,db,path,ctx) {
     const duration=Math.max(0,now-g.start);
     const timeout=b.answer===-1 || (g.limit>0 && duration>g.limit*1000+600);
     const q=bank[g.ids[g.index]];
-    const layout=q.layouts?.[g.variant];
-    const correct=layout?.answer ?? g.order.indexOf(0);
-    if (!timeout && b.answer===correct) g.hits++;
     g.elapsed+=g.limit && timeout?g.limit*1000:duration;
-    g.feedback={choice:timeout?-1:b.answer,correct,hits:g.hits,why:layout?.why ?? q.why,showOrder:!!layout};
+    if(q.stories) {
+      g.feedback=showFeedback(q,g,timeout?-1:b.answer);
+    } else {
+      const layout=q.layouts?.[g.variant];
+      const correct=layout?.answer ?? g.order.indexOf(0);
+      if (!timeout && b.answer===correct) g.hits++;
+      g.feedback={choice:timeout?-1:b.answer,correct,hits:g.hits,why:layout?.why ?? q.why,showOrder:!!layout};
+    }
   }
   const change=await db.prepare('UPDATE rounds SET data=?, version=version+1, updated=? WHERE id=? AND version=?')
     .bind(JSON.stringify(g),Date.now(),b.token,row.version).run();

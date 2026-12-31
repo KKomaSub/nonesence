@@ -43,12 +43,6 @@ main{width:100%;flex:1;display:grid;place-items:center;padding:32px 24px clamp(6
   box-shadow:6px 7px 0 var(--ink);width:100%;padding:38px;
 }
 .settings{display:grid;gap:25px;padding-block:30px}
-#packs{display:grid;grid-template-columns:1.1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:#f2f0f6}
-#packs button{height:43px;gap:7px;font-size:16px;font-weight:780;background:transparent;border-radius:12px;color:#635e6c}
-#packs small{font-size:12px;font-weight:760;letter-spacing:0}
-#packs button[aria-pressed=true]{background:var(--ink);color:white}
-#packs button[aria-pressed=true] small{color:var(--yellow)}
-#packs button[aria-pressed=false]:hover{color:var(--purple)}
 fieldset{border:0;min-width:0}
 legend{font-weight:820;font-size:18px;line-height:25px;width:100%;margin-bottom:13px;display:flex;gap:9px;align-items:center}
 legend .ico{width:21px;height:21px;stroke-width:2.4}
@@ -97,8 +91,8 @@ button:not(:disabled):active{transform:translateY(2px);box-shadow:none}
 .wrong .badge{background:#df3c56}
 #feedback{margin-top:24px;animation:appear .25s ease-out}
 #feedback p{line-height:1.55;font-size:17px;font-weight:580;margin-bottom:18px;white-space:pre-wrap}
-#feedback b{display:inline-block;color:var(--purple);margin-right:9px;font-weight:860}
-#feedback b.miss{color:#ce344c}
+#explain b{display:inline-block;color:var(--purple);margin-right:9px;font-weight:860}
+#explain b.miss{color:#ce344c}
 #feedback .primary{height:56px;font-size:18px}
 @keyframes appear{from{opacity:0;transform:translateY(7px)}}
 #result{text-align:center;max-width:510px;animation:appear .3s ease-out}
@@ -155,8 +149,6 @@ dialog .primary{height:52px;font-size:16px;flex:1;margin:0}
   .hero .mascot{width:45%;margin-left:-3%}
   .panel{padding:25px 22px;border-radius:23px;box-shadow:4px 5px var(--ink);border-width:2px}
   .settings{gap:19px;padding-block:20px}
-  #packs button{height:38px;font-size:14px;gap:5px}
-  #packs small{font-size:11px}
   legend{font-size:16px;gap:7px;margin-bottom:10px;line-height:22px}
   legend .ico{width:19px;height:19px}
   .options button{height:46px;font-size:15px;border-radius:12px}

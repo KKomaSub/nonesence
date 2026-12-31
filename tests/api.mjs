@@ -15,6 +15,21 @@ for (const file of readdirSync('questions').filter(name => name.endsWith('.txt')
   }
 }
 for (const q of puzzles) answers.set(q.prompt, {level:q.d, pack:0, puzzle:q});
+// Index the edited clips by label rather than assuming any on-screen position.
+const shows = new Map();
+const points = [10, 20, 30, 50];
+for (const name of readdirSync('questions').filter(name => name.endsWith('.show'))) {
+  for (const line of readFileSync('questions/' + name, 'utf8').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const [level, prompt, ...fields] = line.split('|').map(s => s.trim().normalize('NFC'));
+    const clips = new Map();
+    for (const score of points) {
+      const [option, title, mc] = fields.splice(0, 3);
+      clips.set(option, {title, mc, points:score});
+    }
+    shows.set(prompt, {level:Number(level), clips});
+  }
+}
 const mode = {level: 2, limit: 15, count: 5};
 function correct(q) {
   const {puzzle,answer}=answers.get(q.prompt);
@@ -68,6 +83,7 @@ async function setup(t) {
       const answer = index < hits ? right : (right + 1) % 4;
       const feedback = await post('answer', {token, index, answer});
       assert.equal(feedback.correct, right);
+      assert(!('stories' in feedback || 'story' in feedback));
       assert(feedback.why);
       const {puzzle}=answers.get(q.prompt);
       assert.equal(feedback.showOrder,!!puzzle);
@@ -89,7 +105,8 @@ test('local site serves the built page and hides the private Worker', async t =>
   assert.equal(home.status, 200);
   const page = await home.text();
   assert(!page.includes('%TOTAL%'));
-  assert(page.includes(String(answers.size)));
+  assert(page.includes(String(answers.size + shows.size)));
+  assert(page.includes('data-show="'+shows.size+'"'));
   const jokeCount=[...answers.values()].filter(q=>q.pack===1).length;
   assert(page.includes('data-laugh="'+jokeCount+'"'));
   assert(page.includes('data-classic="'+(answers.size-jokeCount).toLocaleString('ko-KR')+'"'));
@@ -112,7 +129,7 @@ test('perfect score, four distinct answers, difficulty and per-round uniqueness'
 test('invalid settings, foreign origin, cookie ownership and round expiry', async t => {
   const {player} = await setup(t);
   const post = player();
-  for (const setting of [{pack:-1}, {pack:"1"}, {pack:2}, {level: 0}, {level:5}, {limit: -1}, {count: 500}]) {
+  for (const setting of [{pack:-1}, {pack:"1"}, {pack:3}, {level: 0}, {level:5}, {limit: -1}, {count: 500}]) {
     await post('start', {...mode, ...setting}, 400);
   }
   await post('start', mode, 403, {origin: 'https://example.com'});
@@ -233,4 +250,120 @@ test('new jokes stay separate in all four levels, including after exhausting the
     assert.equal((await post('board',settings)).list[0].elapsed,9000);
     assert.equal((await post('board',{...classic,pack:0})).list[0].elapsed,30000);
   }
+});
+
+const showMode = {...mode, pack:2};
+function expectedClips(q, level) {
+  const source = shows.get(q.prompt);
+  assert(source, 'Expected a show question: ' + q.prompt);
+  assert.equal(source.level, level);
+  assert.equal(q.options.length, 4);
+  assert.deepEqual(new Set(q.options), new Set(source.clips.keys()));
+  for (const key of ['correct','why','answers','stories','story','title','mc','points','order','ids']) {
+    assert(!(key in q), key + ' leaked before the choice');
+  }
+  return q.options.map(option => source.clips.get(option));
+}
+
+async function playShow(post, {settings=showMode, seen=[], scores=points}={}) {
+  let q = await post('start', {...settings, seen:seen.slice(-400)});
+  const {token} = q;
+  const ids = new Set();
+  let total = 0;
+  for (let index=0; index<settings.count; index++) {
+    if (index) q = await post('next', {token, index});
+    assert.equal(q.index, index);
+    assert(!ids.has(q.id));
+    ids.add(q.id);
+    seen.push(q.id);
+    const expected = expectedClips(q, settings.level);
+    const score = scores[index % scores.length];
+    const answer = expected.findIndex(clip => clip.points === score);
+    assert.notEqual(answer, -1);
+    const feedback = await post('answer', {token, index, answer});
+    assert(!('correct' in feedback || 'why' in feedback));
+    assert.equal(feedback.choice, answer);
+    assert.deepEqual(feedback.story, expected[answer]);
+    assert.deepEqual(feedback.stories, expected);
+    total += score;
+    assert.equal(feedback.hits, total);
+    if (index === settings.count-1) {
+      assert.equal(feedback.result.hits, total);
+      return feedback.result;
+    }
+    assert.equal(feedback.result, null);
+  }
+}
+
+test('show rotates through all prompts and maps each shuffled option to its own headline, MC and score', async t => {
+  const {player} = await setup(t);
+  const post = player();
+  const seen = [];
+  for (const level of [1,2,3,4]) {
+    const settings = {...showMode, level, count:30, limit:0};
+    const count = [...shows.values()].filter(show => show.level === level).length;
+    assert(count >= 32);
+    const offset = seen.length;
+    for (let round=0; round<=Math.floor(count / settings.count); round++) {
+      await playShow(post, {settings, seen});
+    }
+    assert.equal(new Set(seen.slice(offset, offset+count)).size, count);
+  }
+});
+
+test('show scores rank by points separately from both legacy packs with identical settings', async t => {
+  const {player, play} = await setup(t);
+  const post = player();
+  await play(post);
+  await play(post, {settings:{...mode, pack:1}, hits:3});
+  assert.deepEqual((await post('board', showMode)).list, []);
+  const first = await playShow(post, {scores:[10]});
+  assert.equal(first.total, 1);
+  assert.equal(first.hits, 50);
+  const top = await playShow(player(), {scores:[50]});
+  assert.equal(top.hits, 250);
+  assert.equal(top.place, 1);
+  assert.equal(top.percent, 50);
+  for (const [pack, expected] of [[0,[5]], [1,[3]], [2,[250,50]]]) {
+    const {list} = await post('board', {...mode,pack});
+    assert.deepEqual(list.map(row => row.hits), expected);
+  }
+});
+
+test('show timeouts get zero and a silence clip, retries cannot change clips or score twice', async t => {
+  const {player} = await setup(t);
+  const post = player();
+  const settings = {...showMode, limit:5};
+  let q = await post('start', settings);
+  const {token} = q;
+  await post('next', {token,index:1}, 409);
+  for (let index=0; index<settings.count; index++) {
+    if (index) q = await post('next', {token,index});
+    const clips = expectedClips(q, settings.level);
+    t.mock.timers.tick(index === 0 ? 500 : 7000);
+    const answer = index === 1 ? -1 : clips.findIndex(clip => clip.points === 30);
+    const f = await post('answer', {token,index,answer});
+    assert.equal(f.hits, 30);
+    assert(!('correct' in f));
+    if (index === 0) {
+      assert.deepEqual(f.story, clips[answer]);
+    } else {
+      assert.equal(f.choice, -1);
+      assert.equal(f.story.points, 0);
+      assert(f.story.title && f.story.mc);
+      assert(!clips.some(clip => clip.title === f.story.title));
+    }
+    const retry = await post('answer', {token,index,answer:(answer+1)%4});
+    assert.equal(retry.hits, f.hits);
+    assert.equal(retry.choice, f.choice);
+    assert.deepEqual(retry.story, f.story);
+    assert.deepEqual(retry.stories, f.stories);
+    if (index === settings.count-1) {
+      assert.equal(f.result.elapsed, 20500);
+      assert.equal(retry.result.hits, 30);
+    }
+  }
+  const {list} = await post('board', settings);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].hits, 30);
 });
