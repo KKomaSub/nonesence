@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fffaf0">
+  <meta name="description" content="넌센스부터 억까까지 %TOTAL%문제. 내 상식은 상위 몇 퍼센트?">
+  <title>넌센스 억까퀴즈 · 퀴즈팝</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg style="position:absolute;width:0;height:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m16 10 5 5m0-5-5 5"/></symbol>
+    <symbol id="i-cup" viewBox="0 0 24 24"><path d="M6 5H2q0 7 6 7m10-7h4q0 7-6 7M12 15v4" fill="#ffcd3d"/><path d="M6 3h12v5a6 7 0 0 1-12 0zM8 18.5h8l1 3H7z" fill="#ffda35"/><path d="M9 6v2" stroke="white"/></symbol>
+    <symbol id="i-level" viewBox="0 0 24 24"><path d="M4 20v-5m8 5V9m8 11V4" stroke-width="4.5"/></symbol>
+    <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8.3"/><path d="M12 14V9M10 2h4m-2 0v3m6 3 2-2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="7" y="3" width="14" height="16" rx="2.3"/><path d="M3 7v12a3 3 0 0 0 3 3h10m-5-14h6m-6 5h4"/></symbol>
+    <symbol id="i-go" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7" stroke-width="3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-yes" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="3"/></symbol>
+    <symbol id="i-again" viewBox="0 0 24 24"><path d="M4 10a8.4 8.4 0 1 1 2 8M4 4v6h6"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></symbol>
+  </svg>
+  <header>
+    <a href="/" id="home" aria-label="퀴즈팝 홈">
+      <img src="/logo.svg" alt="" width="43" height="43">
+      <svg viewBox="-3 -3 305 105" width="88" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 2H61L57 48H39L40 38H5V24H42L43 17H3Z M0 53L64 50V66L39 68V92H20V69L0 70Z M70 0H88V95H70Z"/>
+        <path transform="translate(100)" d="M7 3H87V21H59L57 26L94 52L81 67L46 41L11 67L-1 51L31 29L35 21H7Z M0 74H94V92H0Z"/>
+        <path transform="translate(202)" fill-rule="evenodd" d="M1 0H59V13H53V36H59V49H1V36H7V13H1Z M24 13H36V36H24Z M66 0H83V18H95V32H83V49H66Z M10 55H27V63H66V55H83V95H10Z M27 75V82H66V75Z"/>
+      </svg>
+    </a>
+    <nav>
+      <button type="button" class="small" id="board"><svg class="ico"><use href="#i-cup"/></svg>랭킹</button>
+      <button type="button" class="round" aria-label="소리 끄기" id="sound"><svg class="ico"><use href="#i-sound"/></svg></button>
+    </nav>
+  </header>
+  <main>
+    <section id="setup">
+      <div class="hero">
+        <h1><img src="/title.svg" width="460" height="244" alt="넌센스 억까퀴즈"></h1>
+        <img class="mascot" src="/pop.svg" alt="" width="460" height="300">
+      </div>
+      <div class="panel settings">
+        <fieldset>
+          <legend><svg class="ico"><use href="#i-level"/></svg>난이도</legend>
+          <div class="options levels" id="levels"></div>
+        </fieldset>
+        <fieldset>
+          <legend><svg class="ico"><use href="#i-time"/></svg>문제당 제한시간</legend>
+          <div class="options" id="limits"></div>
+        </fieldset>
+        <fieldset>
+          <legend><svg class="ico"><use href="#i-copy"/></svg>문제 수<span class="total">전체 %TOTAL%문제</span></legend>
+          <div class="options" id="counts"></div>
+        </fieldset>
+        <button class="primary" id="start">퀴즈 시작<svg class="ico"><use href="#i-go"/></svg></button>
+      </div>
+    </section>
+    <section id="game" class="panel" hidden>
+      <div class="status">
+        <div><strong id="progress"></strong><span id="remaining"></span></div>
+        <span id="clock"><svg class="ico"><use href="#i-time"/></svg><span></span></span>
+        <button type="button" class="plain" id="leave" aria-label="그만하기"><svg class="ico"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="track"><div></div></div>
+      <h2 id="prompt" tabindex="-1"></h2>
+      <div class="answers"></div>
+      <div id="feedback" hidden aria-live="polite">
+        <p><b></b><span></span></p>
+        <button class="primary" id="next"></button>
+      </div>
+    </section>
+    <section id="result" class="panel" hidden></section>
+    <noscript>퀴즈를 시작하려면 자바스크립트를 켜 주세요.</noscript>
+  </main>
+  <dialog id="modal" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

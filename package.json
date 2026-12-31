@@ -1,0 +1,10 @@
+{
+  "name": "nonesence",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "npm run build && node --test tests/*.mjs",
+    "dev": "npm run build && node tools/local.mjs"
+  }
+}

@@ -1,0 +1,274 @@
+const $ = s => document.querySelector(s);
+const icon = name => '<svg class="ico" aria-hidden="true"><use href="#i-'+name+'"/></svg>';
+const escapeHTML = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+function read(key,fallback) {
+  try {return JSON.parse(localStorage['qp-'+key]) ?? fallback;} catch {return fallback;}
+}
+function save(key,value) {
+  try {localStorage['qp-'+key]=JSON.stringify(value);} catch {}
+}
+const schema = {
+  level:[[1,'쉬움'],[2,'보통'],[3,'어려움']],
+  limit:[[5,'5초'],[10,'10초'],[15,'15초'],[30,'30초'],[0,'무제한']],
+  count:[5,10,15,20,30].map(n=>[n,n+'개'])
+};
+const config={level:2,limit:15,count:10};
+const names=['','쉬움','보통','어려움'];
+const modal=$('#modal');
+const recent=read('history',[]);
+let stage='setup',sound=read('audio',true),context,timer,toastTimer,runId=0;
+let question=null,feedback=null,busy=false,token='',deadline=0,seen=Array.isArray(recent)?recent:[];
+const results=[];
+function face(level) {
+  const shapes=[
+    '<circle cx="18" cy="17" r="14.5" fill="#80e7aa"/><path d="M13 12v4m10-4v4M12 21q6 8 12 0"/>',
+    '<path fill="#ffdc4a" d="M12 2h12l9 9v12l-9 9H12l-9-9V11z"/><path d="M11 12l4 2m10-2-4 2M14 15v2m8-2v2m-10 5q8 5 13-2"/>',
+    '<path fill="#ff829c" d="M5 12Q1 8 3 1l9 5q6-2 12 0l9-5q2 7-2 11a14 14 0 1 1-26 0Z"/><path d="M9 13l6 3m12-3-6 3m-7 0v2m8-2v2M12 22l3 2 3-2 3 2 3-2"/>'
+  ];
+  return '<svg class="face" viewBox="0 0 36 34" fill="none" stroke="#201b25" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes[level-1]+'</svg>';
+}
+function options(){
+  const saved=read('config',{});
+  for(const [key,values] of Object.entries(schema)) {
+    if(values.some(([v])=>v===saved[key])) config[key]=saved[key];
+    const group=$('#'+key+'s');
+    for(const [value,label] of values) {
+      const btn=document.createElement('button');
+      btn.innerHTML=(key==='level'?face(value):'')+label;
+      btn.setAttribute('aria-pressed',value===config[key]);
+      btn.onclick=()=>{
+        if(busy)return;
+        config[key]=value;
+        for(const el of group.children) el.setAttribute('aria-pressed',el===btn);
+        save('config',config);
+        tone('click');
+      };
+      group.append(btn);
+    }
+  }
+}
+function tone(kind) {
+  if(!sound)return;
+  try {
+    context??=new AudioContext();
+    if(context.state==='suspended') context.resume();
+    const osc=context.createOscillator(), gain=context.createGain(), t=context.currentTime;
+    const [a,b,d]=({yes:[540,1160,.17],no:[235,100,.19],start:[320,780,.15],click:[460,610,.055]})[kind];
+    osc.frequency.setValueAtTime(a,t);
+    osc.frequency.exponentialRampToValueAtTime(b,t+d);
+    gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(.08,t+.008);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+d);
+    osc.connect(gain).connect(context.destination);
+    osc.start();osc.stop(t+d);
+  }catch{}
+}
+function paintSound(){
+  $('#sound').innerHTML=icon(sound?'sound':'mute');
+  $('#sound').setAttribute('aria-label',sound?'소리 끄기':'소리 켜기');
+}
+$('#sound').onclick=()=>{sound=!sound;save('audio',sound);tone('click');paintSound();};
+function notify(message) {
+  clearTimeout(toastTimer);
+  $('#toast').hidden=false;
+  $('#toast').textContent=message;
+  toastTimer=setTimeout(()=>$('#toast').hidden=true,2600);
+}
+async function call(action,data) {
+  const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
+  const result=await response.json();
+  if(!response.ok) throw Object.assign(new Error(result.error),{status:response.status});
+  return result;
+}
+function show(id) {
+  stage=id;
+  for (const el of document.querySelectorAll('main section')) el.hidden=el.id!==id;
+  $('#board').hidden=id==='game';
+  window.scrollTo(0,0);
+}
+function popup(title,content) {
+  modal.innerHTML='<div class="modalhead"><h2 id="modal-title">'+title+'</h2><button id="cancel" aria-label="닫기" class="plain">'+icon('close')+'</button></div>'+content;
+  $('#cancel').onclick=()=>modal.close();
+  if(!modal.open) modal.showModal();
+}
+modal.onclick=e=>{if(e.target===modal && !modal.matches(':hover'))modal.close();};
+function home(){
+  runId++;
+  clearInterval(timer);
+  modal.close();
+  busy=false;
+  $('#start').disabled=false;
+  show('setup');
+}
+function exitGame(){
+  if(stage!=='game')return home();
+  popup('그만 풀까요?','<p class="sub">진행 중인 기록은 저장되지 않아요.</p><div class="split"><button id="stop" class="secondary">그만하기</button><button id="stay" class="primary">계속 풀기</button></div>');
+  $('#stop').onclick=home;
+  $('#stay').onclick=()=>modal.close();
+}
+$('#home').onclick=e=>{e.preventDefault();exitGame();};
+$('#leave').onclick=exitGame;
+function retry(error,fn) {
+  const expired=error.status===410;
+  popup(expired?'게임이 만료됐어요':'잠시만요!', '<p class="sub">'+escapeHTML(error.status?error.message:'연결이 원활하지 않아요. 다시 시도해 주세요.')+'</p><div class="split"><button class="secondary" id="back">처음으로</button>'+(expired?'':'<button class="primary" id="retry">다시 시도</button>')+'</div>');
+  $('#back').onclick=home;
+  if(!expired)$('#retry').onclick=()=>{modal.close();fn();};
+  $('#cancel').onclick=home;
+  modal.oncancel=()=>home();
+  modal.onclose=()=>{modal.oncancel=null;modal.onclose=null;};
+}
+async function start() {
+  if(busy)return;
+  tone('start');
+  busy=true;
+  $('#start').disabled=true;
+  results.length=0;
+  const id=++runId;
+  try {
+    const q=await call('start',{...config,seen:seen.slice(-160)});
+    if(id!==runId)return;
+    token=q.token;
+    show('game');
+    render(q);
+  }catch(e){if(id===runId){busy=false;$('#start').disabled=false;retry(e,start);}}
+}
+$('#start').onclick=start;
+function render(q) {
+  clearInterval(timer);
+  busy=false;
+  question=q;
+  feedback=null;
+  seen=seen.filter(x=>x!==q.id).slice(-159).concat(q.id);
+  save('history',seen);
+  $('#feedback').hidden=true;
+  $('#progress').textContent='Q'+String(q.index+1).padStart(2,'0');
+  $('#remaining').textContent='/ '+config.count;
+  $('.track div').style.width=(q.index+1)*100/config.count+'%';
+  $('#prompt').textContent=q.prompt;
+  $('.answers').replaceChildren();
+  q.options.forEach((option,i)=>{
+    const btn=document.createElement('button');
+    btn.className='answer';
+    btn.innerHTML='<span class="badge">'+(i+1)+'</span><span>'+escapeHTML(option)+'</span>';
+    btn.onclick=()=>submit(i);
+    $('.answers').append(btn);
+  });
+  window.scrollTo(0,0);
+  $('#prompt').focus({preventScroll:true});
+  $('#clock').classList.remove('urgent');
+  if(q.left==null){$('#clock span').textContent='무제한';return;}
+  deadline=Date.now()+q.left;
+  timer=setInterval(tick,100);
+  tick();
+}
+function tick() {
+  const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  $('#clock span').textContent=seconds+'초';
+  $('#clock').classList.toggle('urgent',seconds<=3);
+  if(seconds===0)submit(-1);
+}
+async function submit(index) {
+  if(busy||feedback||stage!=='game')return;
+  const id=runId;
+  busy=true;
+  clearInterval(timer);
+  if(config.limit && Date.now()>=deadline) index=-1;
+  const buttons=[...$('.answers').children];
+  buttons.forEach((btn,i)=>{btn.disabled=true;if(i===index)btn.classList.add('picked');});
+  try{
+    const f=await call('answer',{token,index:question.index,answer:index});
+    if(id!==runId)return;
+    if(modal.open && !$('#stay')) modal.close();
+    feedback=f;
+    const right=f.choice===f.correct;
+    results.push({question,...f});
+    tone(right?'yes':'no');
+    for (const [i,btn] of buttons.entries()){
+      btn.classList.remove('picked');
+      if(i===f.correct||i===f.choice) {
+        const correct=i===f.correct;
+        btn.classList.add(correct?'correct':'wrong');
+        btn.firstChild.innerHTML=icon(correct?'yes':'close');
+        btn.firstChild.setAttribute('aria-label',correct?'정답':'오답');
+      }
+    }
+    $('#feedback b').textContent=f.choice<0?'시간 초과!':right?'정답!':'땡!';
+    $('#feedback b').classList.toggle('miss',!right);
+    $('#feedback p span').textContent=f.why;
+    $('#next').innerHTML=(f.result?'결과 보기':'다음 문제')+icon('go');
+    $('#next').disabled=false;
+    $('#feedback').hidden=false;
+    busy=false;
+    if($('#next').getBoundingClientRect().bottom>innerHeight-10)$('#next').scrollIntoView({block:'nearest'});
+  }catch(e) {if(id===runId){busy=false;retry(e,()=>submit(index));}}
+}
+async function advance() {
+  if(!feedback || busy)return;
+  if(feedback.result)return finish(feedback.result);
+  const id=runId;
+  busy=true;
+  $('#next').disabled=true;
+  try{
+    const q=await call('next',{token,index:question.index+1});
+    if(id===runId)render(q);
+  } catch(e){if(id===runId){busy=false;retry(e,advance);}}
+}
+$('#next').onclick=advance;
+document.addEventListener('keydown',e=>{
+  if(modal.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey || stage!=='game')return;
+  if(!feedback && /^[1-4]$/.test(e.key))submit(Number(e.key)-1);
+  if(feedback && e.key==='Enter' && (e.target===document.body || e.target===$('#prompt'))){e.preventDefault();advance();}
+});
+const time=ms=>(ms/1000).toFixed(1)+'초';
+function finish(r) {
+  tone('start');
+  const heading=r.hits===config.count?'억까도 못 막은 만점!':r.hits>=config.count*.7?'눈치가 거의 초능력!':r.hits>=config.count*.4?'제법 치는데요?':'상식이 너무 풍부해요!';
+  const rank=r.place?'<div>순위<b>'+r.place+'위</b></div>':'';
+  const percent=r.total===1?'첫 도전자':'상위 '+r.percent+'%';
+  $('#result').innerHTML='<img src="/pop.svg" alt=""><h2>'+heading+'</h2>'+
+    '<p class="score"><strong>'+r.hits+'</strong> / '+config.count+'</p>'+
+    '<p class="sub">'+escapeHTML(r.nickname)+' · '+names[config.level]+' · '+(config.limit?config.limit+'초':'무제한')+(r.personalBest?' · 내 최고 기록!':'')+'</p>'+
+    '<div class="stats"><div>'+r.total.toLocaleString()+'명 중<b>'+percent+'</b></div>'+rank+'<div>풀이 시간<b>'+time(r.elapsed)+'</b></div></div>'+
+    '<button class="primary" id="again">'+icon('again')+'한 판 더</button>'+
+    '<div class="split"><button class="secondary" id="change">설정 변경</button><button class="secondary" id="review">다시 보기</button><button class="secondary" id="share">'+icon('share')+'공유</button></div>';
+  show('result');
+  $('#again').onclick=start;$('#change').onclick=home;
+  $('#review').onclick=()=>popup('문제 다시 보기',results.map(({question:q,choice,correct,why},i)=>
+    '<div class="review"><b>'+(i+1)+'. '+escapeHTML(q.prompt)+'</b><p>정답 · '+escapeHTML(q.options[correct])+'</p>'+
+    (choice!==correct?'<p class="miss">내 답 · '+(choice<0?'시간 초과':escapeHTML(q.options[choice]))+'</p>':'')+
+    '<div>'+escapeHTML(why)+'</div></div>').join(''));
+  $('#share').onclick=async()=>{
+    const text='넌센스 억까퀴즈 '+names[config.level]+' · '+r.hits+'/'+config.count+' 정답 · '+percent+(r.place?' · '+r.place+'위':'');
+    try {
+      if(navigator.share)await navigator.share({text,url:location.origin});
+      else {await navigator.clipboard.writeText(text+' '+location.origin);notify('결과와 링크를 복사했어요.');}
+    }catch(e){if(e.name!=='AbortError')popup('결과 공유','<p>'+escapeHTML(text+' '+location.origin)+'</p>');}
+  };
+}
+let boardRequest=0;
+$('#board').onclick=()=>{
+  const filters=Object.entries(schema).map(([key,values],i)=>
+    '<select aria-label="'+['난이도','제한시간','문제 수'][i]+'" name="'+key+'">'+values.map(([v,label])=>'<option value="'+v+'"'+(config[key]===v?' selected':'')+'>'+label+'</option>').join('')+'</select>'
+  ).join('');
+  popup(icon('cup')+'랭킹 TOP 10','<div class="filters">'+filters+'</div><div id="scores"></div><p class="sub">같은 설정의 브라우저별 최고 기록이에요. 정답 수가 같으면 더 빨리 푼 순서로 정해요.</p>');
+  $('.filters').onchange=board;
+  board();
+};
+async function board(){
+  const id=++boardRequest;
+  const node=$('#scores');
+  node.innerHTML='<div class="empty">불러오는 중…</div>';
+  const opts=Object.fromEntries([...$('.filters').children].map(el=>[el.name,+el.value]));
+  try{
+    const {list}=await call('board',opts);
+    if(id!==boardRequest)return;
+    node.innerHTML=list.length?'<table><thead><tr><th>순위</th><th>닉네임</th><th>정답</th><th>시간</th></tr></thead><tbody>'+
+      list.map(s=>'<tr class="'+(s.mine?'mine':'')+'"><td><span class="place p'+s.place+'">'+s.place+'</span></td><td>'+escapeHTML(s.nickname)+(s.mine?' (나)':'')+'</td><td>'+s.hits+'</td><td>'+time(s.elapsed)+'</td></tr>').join('')+
+      '</tbody></table>':'<div class="empty">아직 기록이 없어요.<br>첫 1위에 도전해 보세요!</div>';
+  }catch{
+    if(id!==boardRequest)return;
+    node.innerHTML='<button class="secondary" id="reload">랭킹 다시 불러오기</button>';
+    $('#reload').onclick=board;
+  }
+}
+options();paintSound();

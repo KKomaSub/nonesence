@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 460 244">
+ <title>넌센스 억까퀴즈</title>
+ <defs>
+  <g id="row1" fill-rule="evenodd">
+   <path d="M5 2H25V37L50 37V54L5 55Z M39 15H62V0H82V64H62V31H39Z M12 62H32V76H84V93H12Z"/>
+   <path transform="translate(94)" d="M18 1H39L36 18L48 44L36 55L26 33L13 57L-2 47L14 21Z M44 15H53V1H69V62H53V30H44Z M76 0H92V65H76Z M16 62H36V76H92V93H16Z"/>
+   <path transform="translate(198)" d="M38 2H61L58 19L97 52L82 67L47 35L12 66L-2 51L33 19Z M1 73H95V91H1Z"/>
+  </g>
+  <g id="row2" fill-rule="evenodd">
+   <path d="M28 0A27 27 0 1 0 28 54A27 27 0 1 0 28 0 M28 16A11 11 0 1 0 28 38A11 11 0 1 0 28 16 M59 18H68V0H84V55H68V35H59Z M10 61H84V96H64V78H10Z"/>
+   <path transform="translate(95)" d="M1 6H28V72H12V23H1Z M34 6H61V72H45V23H34Z M68 0H86V33H99V51H86V94H68Z"/>
+   <path transform="translate(204)" d="M3 2H61L57 48H39L40 38H5V24H42L43 17H3Z M0 53L64 50V66L39 68V92H20V69L0 70Z M70 0H88V95H70Z"/>
+   <path transform="translate(303)" d="M7 3H87V21H59L57 26L94 52L81 67L46 41L11 67L-1 51L31 29L35 21H7Z M0 74H94V92H0Z"/>
+  </g>
+  <g id="letters">
+   <use xlink:href="#row1" transform="translate(85 17)"/>
+   <use xlink:href="#row2" transform="translate(28 116)"/>
+  </g>
+ </defs>
+ <g transform="rotate(-4 230 122)" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="#201b25" stroke="#201b25" stroke-width="13">
+   <use xlink:href="#letters" x="4" y="8"/>
+   <use xlink:href="#letters" x="2" y="4"/>
+   <use xlink:href="#letters"/>
+  </g>
+  <use xlink:href="#row1" transform="translate(85 17)" fill="white" stroke="white" stroke-width="2.6"/>
+  <use xlink:href="#row2" transform="translate(28 116)" fill="#ffda35" stroke="#ffda35" stroke-width="2.6"/>
+  <g stroke="#201b25" stroke-width="6" fill="none">
+   <path d="M52 38l-20 -17M42 55L16 50M50 72l-17 7"/>
+   <path d="M418 84Q416 55 394 55Q416 53 418 26Q421 52 442 55Q420 57 418 84" fill="#ffda35" stroke-width="4.5"/>
+  </g>
+ </g>
+</svg>
