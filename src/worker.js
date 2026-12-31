@@ -1,7 +1,8 @@
 // tools/build.mjs prepends the question bank. Only the current prompt is sent to the browser.
-const decks = {};
+const decks = [{},{}];
+const packOf=q=>Number(q.category.startsWith('laugh-'));
 for (const [id, q] of Object.entries(bank)) {
-  const byCategory = decks[q.d] ??= {};
+  const byCategory = decks[packOf(q)][q.d] ??= {};
   (byCategory[q.category] ??= []).push(id);
 }
 const fail = (status, message) => { throw new Response(JSON.stringify({error:message}), {
@@ -15,11 +16,11 @@ function shuffle(items) {
   }
   return a;
 }
-function draw(level, count, history) {
+function draw(level, count, history, pack=0) {
   // Draw from all fresh categories before reusing even one recent question.
   const recent = Array.isArray(history) ? history.slice(-400) : [];
   const seen = new Set(recent);
-  const groups = Object.values(decks[level]).map(ids=>shuffle(ids.filter(id=>!seen.has(id))));
+  const groups = Object.values(decks[pack][level]).map(ids=>shuffle(ids.filter(id=>!seen.has(id))));
   const selected = [];
   let active = groups.filter(g=>g.length);
   while (selected.length<count && active.length) {
@@ -31,8 +32,8 @@ function draw(level, count, history) {
   }
   // The least recent IDs have priority once this difficulty has been exhausted.
   if (selected.length < count) {
-    const older=[...seen].filter(id=>typeof id==='string' && bank[id]?.d===level);
-    const pool=older.slice(0,Math.max(60,count-selected.length));
+    const older=[...seen].filter(id=>typeof id==='string' && bank[id]?.d===level && packOf(bank[id])===pack);
+    const pool=older.slice(0,Math.max(Math.min(60,Math.floor(older.length/2)),count-selected.length));
     selected.push(...shuffle(pool).slice(0,count-selected.length));
   }
   return selected;
@@ -43,10 +44,10 @@ function nickname(player) {
   const n=parseInt(player.slice(0,8),16);
   return first[n%16]+last[(n>>4)&15]+String((n>>>8)%100).padStart(2,'0');
 }
-function modeOf({level,limit,count}) {
-  if (![1,2,3,4].includes(level) || ![5,10,15,30,0].includes(limit) || ![5,10,15,20,30].includes(count))
+function modeOf({level,limit,count,pack=0}) {
+  if (![0,1].includes(pack) || ![1,2,3,4].includes(level) || ![5,10,15,30,0].includes(limit) || ![5,10,15,20,30].includes(count))
     fail(400,'게임 설정을 확인해 주세요.');
-  return [level,limit,count].join('-');
+  return (pack?'laugh-':'')+[level,limit,count].join('-');
 }
 async function leaders(db,mode,player) {
   const {results}=await db.prepare('SELECT nickname,hits,elapsed,player=? AS mine, RANK() OVER (ORDER BY hits DESC,elapsed) AS place FROM best WHERE mode=? ORDER BY hits DESC,elapsed,nickname LIMIT 10')
@@ -96,7 +97,7 @@ async function api(request,db,path,ctx) {
   if (path==='board') return reply({list:await leaders(db,modeOf(b),player)});
   if (path==='start') {
     const mode=modeOf(b), token=crypto.randomUUID();
-    const g={player,mode,limit:b.limit,ids:draw(b.level,b.count,b.seen),hits:0,elapsed:0,index:-1};
+    const g={player,mode,limit:b.limit,ids:draw(b.level,b.count,b.seen,b.pack),hits:0,elapsed:0,index:-1};
     next(g);
     await db.prepare('INSERT INTO rounds(id,data,updated) VALUES(?,?,?)').bind(token,JSON.stringify(g),Date.now()).run();
     if(Math.random()<0.1) ctx.waitUntil(db.prepare('DELETE FROM rounds WHERE updated<?').bind(Date.now()-86400000).run());

@@ -10,11 +10,11 @@ const answers = new Map();
 for (const file of readdirSync('questions').filter(name => name.endsWith('.txt'))) {
   for (const line of readFileSync('questions/' + file, 'utf8').split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const [level, prompt, answer] = line.split('|').map(s => s.trim().normalize('NFC'));
-    answers.set(prompt, { level: Number(level), answer });
+    const [level, prompt, answer,,,,why] = line.split('|').map(s => s.trim().normalize('NFC'));
+    answers.set(prompt, { level: Number(level), answer, why, pack:Number(file.startsWith('laugh-')) });
   }
 }
-for (const q of puzzles) answers.set(q.prompt, {level:q.d, puzzle:q});
+for (const q of puzzles) answers.set(q.prompt, {level:q.d, pack:0, puzzle:q});
 const mode = {level: 2, limit: 15, count: 5};
 function correct(q) {
   const {puzzle,answer}=answers.get(q.prompt);
@@ -58,6 +58,7 @@ async function setup(t) {
       if (index) q = await post('next', {token, index});
       assert.equal(q.index, index);
       assert.equal(answers.get(q.prompt).level, settings.level);
+      assert.equal(answers.get(q.prompt).pack, settings.pack ?? 0);
       assert.equal(new Set(q.options).size, 4);
       assert(!ids.has(q.id));
       ids.add(q.id);
@@ -70,6 +71,7 @@ async function setup(t) {
       assert(feedback.why);
       const {puzzle}=answers.get(q.prompt);
       assert.equal(feedback.showOrder,!!puzzle);
+      if (!puzzle) assert.equal(feedback.why,answers.get(q.prompt).why);
       if (puzzle) {
         const layout=puzzle.layouts.find(l=>l.order.every((x,i)=>puzzle.answers[x]===q.options[i]));
         assert.equal(feedback.why,layout.why);
@@ -88,6 +90,9 @@ test('local site serves the built page and hides the private Worker', async t =>
   const page = await home.text();
   assert(!page.includes('%TOTAL%'));
   assert(page.includes(String(answers.size)));
+  const jokeCount=[...answers.values()].filter(q=>q.pack===1).length;
+  assert(page.includes('data-laugh="'+jokeCount+'"'));
+  assert(page.includes('data-classic="'+(answers.size-jokeCount).toLocaleString('ko-KR')+'"'));
   for (const name of ['_worker.js', '_headers', 'schema.sql', 'tools/local.mjs']) {
     assert.equal((await fetch(origin + '/' + name)).status, 404);
   }
@@ -107,7 +112,7 @@ test('perfect score, four distinct answers, difficulty and per-round uniqueness'
 test('invalid settings, foreign origin, cookie ownership and round expiry', async t => {
   const {player} = await setup(t);
   const post = player();
-  for (const setting of [{level: 0}, {level:5}, {limit: -1}, {count: 500}]) {
+  for (const setting of [{pack:-1}, {pack:"1"}, {pack:2}, {level: 0}, {level:5}, {limit: -1}, {count: 500}]) {
     await post('start', {...mode, ...setting}, 400);
   }
   await post('start', mode, 403, {origin: 'https://example.com'});
@@ -196,7 +201,7 @@ test('new difficulty keeps its own board, rotates every puzzle and preserves shu
   const {player,play}=await setup(t);
   const post=player();
   const seen=[],settings={level:4,limit:0,count:30};
-  const n=[...answers.values()].filter(x=>x.level===4).length;
+  const n=[...answers.values()].filter(x=>!x.pack && x.level===4).length;
   assert(n>=200);
   for(let r=0;r<Math.ceil(n/settings.count);r++){
     const result=await play(post,{settings,seen});
@@ -205,4 +210,27 @@ test('new difficulty keeps its own board, rotates every puzzle and preserves shu
   assert.equal(new Set(seen.slice(0,n)).size,n);
   assert.equal((await post('board',settings)).list.length,1);
   assert.deepEqual((await post('board',{...settings,level:3})).list,[]);
+});
+
+test('new jokes stay separate in all four levels, including after exhausting the deck', async t => {
+  const {player,play}=await setup(t);
+  const post=player();
+  const seen=[];
+  for (const level of [1,2,3,4]) {
+    const settings={pack:1,level,count:30,limit:0};
+    const classic={level,count:30,limit:0};
+    const n=[...answers.values()].filter(q=>q.level===level && q.pack===1).length;
+    assert(n>=75);
+    await play(post,{settings:classic,seen});
+    assert.deepEqual((await post('board',settings)).list,[]);
+    const start=seen.length;
+    for(let round=0;round<=Math.ceil(n/30);round++) {
+      const score=await play(post,{settings,seen,ms:300});
+      assert.equal(score.hits,30);
+      assert.equal(score.total,1);
+    }
+    assert.equal(new Set(seen.slice(start,start+n)).size,n);
+    assert.equal((await post('board',settings)).list[0].elapsed,9000);
+    assert.equal((await post('board',{...classic,pack:0})).list[0].elapsed,30000);
+  }
 });

@@ -8,11 +8,13 @@ function save(key,value) {
   try {localStorage['qp-'+key]=JSON.stringify(value);} catch {}
 }
 const schema = {
+  pack:[[1,'넌센스·억까'],[0,'기존 문제']],
   level:[[1,'쉬움'],[2,'보통'],[3,'어려움'],[4,'극악']],
   limit:[[5,'5초'],[10,'10초'],[15,'15초'],[30,'30초'],[0,'무제한']],
   count:[5,10,15,20,30].map(n=>[n,n+'개'])
 };
-const config={level:2,limit:15,count:10};
+const config={pack:1,level:2,limit:15,count:10};
+const packName=()=>schema.pack.find(([value])=>value===config.pack)[1];
 const names=['',...schema.level.map(([,name])=>name)];
 const modal=$('#modal');
 const recent=read('history',[]);
@@ -29,18 +31,27 @@ function face(level) {
   return '<svg class="face" viewBox="0 0 36 34" fill="none" stroke="#201b25" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes[level-1]+'</svg>';
 }
 function options(){
-  const saved=read('config',{});
+  const saved={...read('config',{})};
+  const link=new URLSearchParams(location.search).get('pack');
+  if(link==='laugh'||link==='classic')saved.pack=Number(link==='laugh');
   for(const [key,values] of Object.entries(schema)) {
     if(values.some(([v])=>v===saved[key])) config[key]=saved[key];
     const group=$('#'+key+'s');
     for(const [value,label] of values) {
       const btn=document.createElement('button');
       btn.innerHTML=(key==='level'?face(value):'')+label;
+      if(key==='pack') {
+        const count=document.createElement('small');
+        count.textContent=group.dataset[value?'laugh':'classic'];
+        count.setAttribute('aria-label',count.textContent+'문제');
+        btn.append(count);
+      }
       btn.setAttribute('aria-pressed',value===config[key]);
       btn.onclick=()=>{
         if(busy)return;
         config[key]=value;
         for(const el of group.children) el.setAttribute('aria-pressed',el===btn);
+        if(key==='pack' && link)history.replaceState(null,'','/?pack='+(value?'laugh':'classic'));
         save('config',config);
         tone('click');
       };
@@ -229,7 +240,7 @@ function finish(r) {
   const percent=r.total===1?'첫 도전자':'상위 '+r.percent+'%';
   $('#result').innerHTML='<img src="/pop.svg" alt=""><h2>'+heading+'</h2>'+
     '<p class="score"><strong>'+r.hits+'</strong> / '+config.count+'</p>'+
-    '<p class="sub">'+escapeHTML(r.nickname)+' · '+names[config.level]+' · '+(config.limit?config.limit+'초':'무제한')+(r.personalBest?' · 내 최고 기록!':'')+'</p>'+
+    '<p class="sub">'+escapeHTML(r.nickname)+' · '+packName()+' · '+names[config.level]+' · '+(config.limit?config.limit+'초':'무제한')+(r.personalBest?' · 내 최고 기록!':'')+'</p>'+
     '<div class="stats"><div>'+r.total.toLocaleString()+'명 중<b>'+percent+'</b></div>'+rank+'<div>풀이 시간<b>'+time(r.elapsed)+'</b></div></div>'+
     '<button class="primary" id="again">'+icon('again')+'한 판 더</button>'+
     '<div class="split"><button class="secondary" id="change">설정 변경</button><button class="secondary" id="review">다시 보기</button><button class="secondary" id="share">'+icon('share')+'공유</button></div>';
@@ -242,17 +253,18 @@ function finish(r) {
     (choice!==correct?'<p class="miss">내 답 · '+(choice<0?'시간 초과':escapeHTML(q.options[choice]))+'</p>':'')+
     '<div>'+escapeHTML(why)+'</div></div>').join(''));
   $('#share').onclick=async()=>{
-    const text='넌센스 억까퀴즈 '+names[config.level]+' · '+r.hits+'/'+config.count+' 정답 · '+percent+(r.place?' · '+r.place+'위':'');
+    const url=location.origin+'/?pack='+(config.pack?'laugh':'classic');
+    const text='퀴즈팝 '+packName()+' · '+names[config.level]+' · '+r.hits+'/'+config.count+' 정답 · '+percent+(r.place?' · '+r.place+'위':'');
     try {
-      if(navigator.share)await navigator.share({text,url:location.origin});
-      else {await navigator.clipboard.writeText(text+' '+location.origin);notify('결과와 링크를 복사했어요.');}
-    }catch(e){if(e.name!=='AbortError')popup('결과 공유','<p>'+escapeHTML(text+' '+location.origin)+'</p>');}
+      if(navigator.share)await navigator.share({text,url});
+      else {await navigator.clipboard.writeText(text+' '+url);notify('결과와 링크를 복사했어요.');}
+    }catch(e){if(e.name!=='AbortError')popup('결과 공유','<p>'+escapeHTML(text+' '+url)+'</p>');}
   };
 }
 let boardRequest=0;
 $('#board').onclick=()=>{
   const filters=Object.entries(schema).map(([key,values],i)=>
-    '<select aria-label="'+['난이도','제한시간','문제 수'][i]+'" name="'+key+'">'+values.map(([v,label])=>'<option value="'+v+'"'+(config[key]===v?' selected':'')+'>'+label+'</option>').join('')+'</select>'
+    '<select aria-label="'+['문제 모음','난이도','제한시간','문제 수'][i]+'" name="'+key+'">'+values.map(([v,label])=>'<option value="'+v+'"'+(config[key]===v?' selected':'')+'>'+label+'</option>').join('')+'</select>'
   ).join('');
   popup(icon('cup')+'랭킹 TOP 10','<div class="filters">'+filters+'</div><div id="scores"></div><p class="sub">같은 설정의 브라우저별 최고 기록이에요. 정답 수가 같으면 더 빨리 푼 순서로 정해요.</p>');
   $('.filters').onchange=board;

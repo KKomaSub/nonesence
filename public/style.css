@@ -42,7 +42,13 @@ main{width:100%;flex:1;display:grid;place-items:center;padding:32px 24px clamp(6
   color:var(--ink);background:white;border:2.5px solid var(--ink);border-radius:28px;
   box-shadow:6px 7px 0 var(--ink);width:100%;padding:38px;
 }
-.settings{display:grid;gap:31px}
+.settings{display:grid;gap:25px;padding-block:30px}
+#packs{display:grid;grid-template-columns:1.1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:#f2f0f6}
+#packs button{height:43px;gap:7px;font-size:16px;font-weight:780;background:transparent;border-radius:12px;color:#635e6c}
+#packs small{font-size:12px;font-weight:760;letter-spacing:0}
+#packs button[aria-pressed=true]{background:var(--ink);color:white}
+#packs button[aria-pressed=true] small{color:var(--yellow)}
+#packs button[aria-pressed=false]:hover{color:var(--purple)}
 fieldset{border:0;min-width:0}
 legend{font-weight:820;font-size:18px;line-height:25px;width:100%;margin-bottom:13px;display:flex;gap:9px;align-items:center}
 legend .ico{width:21px;height:21px;stroke-width:2.4}
@@ -112,7 +118,7 @@ dialog[open]{animation:appear .18s ease-out}
 dialog::backdrop{background:#19122f66;backdrop-filter:blur(3px)}
 .modalhead{margin-bottom:22px}
 .modalhead h2{display:flex;align-items:center;gap:9px;font-size:23px}
-.filters{display:flex;gap:8px;margin-bottom:18px}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px}
 select{padding:10px 7px;border-radius:10px;background:#f6f3fc;flex:1;font-size:15px;min-width:0}
 table{border-collapse:collapse;width:100%;text-align:left;font-size:15px}
 td,th{padding:10px 5px;border-bottom:1px solid #edeaf1}
@@ -148,7 +154,9 @@ dialog .primary{height:52px;font-size:16px;flex:1;margin:0}
   h1{width:58%;transform:rotate(-2deg)}
   .hero .mascot{width:45%;margin-left:-3%}
   .panel{padding:25px 22px;border-radius:23px;box-shadow:4px 5px var(--ink);border-width:2px}
-  .settings{gap:23px}
+  .settings{gap:19px;padding-block:20px}
+  #packs button{height:38px;font-size:14px;gap:5px}
+  #packs small{font-size:11px}
   legend{font-size:16px;gap:7px;margin-bottom:10px;line-height:22px}
   legend .ico{width:19px;height:19px}
   .options button{height:46px;font-size:15px;border-radius:12px}
@@ -164,11 +172,11 @@ dialog .primary{height:52px;font-size:16px;flex:1;margin:0}
   .stats b{font-size:19px}
   dialog{padding:22px}
 }
-@media(max-width:380px),(max-height:725px) and (max-width:760px){
+@media(max-width:380px),(max-height:770px) and (max-width:760px){
   main{padding-top:8px;padding-bottom:28px}
   .hero{width:90%}
   #setup{gap:18px}
-  .settings{gap:18px;padding:21px 16px}
+  .settings{gap:15px;padding:16px}
   .options{gap:5px}
   .options button{font-size:14px;height:43px}
   .levels button{height:62px}
@@ -177,6 +185,11 @@ dialog .primary{height:52px;font-size:16px;flex:1;margin:0}
   #game{padding-block:17px}
   #prompt{font-size:20px}
   table{font-size:13px}
+}
+@media(min-width:761px) and (max-height:810px){
+  header{padding-block:19px}
+  main{padding-block:15px 35px}
+  .settings{gap:21px;padding-block:26px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .answer.picked{background:var(--tint);border-color:var(--purple)}

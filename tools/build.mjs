@@ -6,6 +6,7 @@ import puzzles from '../questions/shuffle.mjs';
 
 const bank = {};
 const seen = new Set();
+const laugh = [0,0,0,0,0];
 const counts = [0, 0, 0, 0, 0];
 function register(q, source, where) {
   assert([1,2,3,4].includes(q.d), where + ' difficulty');
@@ -17,6 +18,7 @@ function register(q, source, where) {
   assert(!bank[id]);
   bank[id] = q;
   counts[q.d]++;
+  if (q.category.startsWith('laugh-')) laugh[q.d]++;
 }
 for (const q of puzzles) {
   assert(q.layouts.length >= 2 && new Set(q.layouts.map(l=>l.order.join(''))).size === q.layouts.length);
@@ -42,9 +44,14 @@ for (const file of readdirSync('questions').filter(n => n.endsWith('.txt')).sort
 }
 console.log('Questions:', seen.size, 'by difficulty:', counts.slice(1));
 assert(seen.size >= 1000 && counts.slice(1).every(n => n >= 150));
+const newCount=laugh.reduce((a,b)=>a+b);
+console.log('New comedy pack:', newCount, laugh.slice(1));
+assert(laugh.slice(1).every(n=>n>=75), 'Missing a collection of new jokes');
+assert(counts.slice(1).every((n,i)=>n-laugh[i+1]>=30), 'Classic pack too small');
 rmSync('dist', {recursive: true, force: true});
 cpSync('public', 'dist', {recursive: true});
 const worker = readFileSync('src/worker.js','utf8');
 writeFileSync('dist/_worker.js', 'const bank = ' + JSON.stringify(bank) + ';\n' + worker);
 const html = readFileSync('public/index.html','utf8');
-writeFileSync('dist/index.html', html.replaceAll('%TOTAL%', seen.size));
+writeFileSync('dist/index.html', html.replaceAll('%TOTAL%', seen.size)
+  .replace('%LAUGH%', newCount).replace('%CLASSIC%', (seen.size-newCount).toLocaleString('ko-KR')));
