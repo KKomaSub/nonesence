@@ -2,9 +2,31 @@ import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:f
 import { createHash } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 
+import puzzles from '../questions/shuffle.mjs';
+
 const bank = {};
 const seen = new Set();
-const counts = [0, 0, 0, 0];
+const counts = [0, 0, 0, 0, 0];
+function register(q, source, where) {
+  assert([1,2,3,4].includes(q.d), where + ' difficulty');
+  assert(q.answers.length === 4 && new Set(q.answers.map(s => s.replace(/\s/g, ''))).size === 4, where + ' repeated option');
+  const normalized = q.prompt.replace(/[\s?!.,‘’“”]/g, '');
+  assert(!seen.has(normalized), where + ' repeated question ' + q.prompt);
+  seen.add(normalized);
+  const id = createHash('sha256').update(source).digest('hex').slice(0,12);
+  assert(!bank[id]);
+  bank[id] = q;
+  counts[q.d]++;
+}
+for (const q of puzzles) {
+  assert(q.layouts.length >= 2 && new Set(q.layouts.map(l=>l.order.join(''))).size === q.layouts.length);
+  assert(new Set(q.layouts.map(l=>l.order[l.answer])).size > 1);
+  for (const l of q.layouts) {
+    assert.deepEqual([...l.order].sort(), [0,1,2,3]);
+    assert([0,1,2,3].includes(l.answer) && l.why.trim().length);
+  }
+  register(q, JSON.stringify(q), q.prompt);
+}
 for (const file of readdirSync('questions').filter(n => n.endsWith('.txt')).sort()) {
   const category = file.split('.')[0];
   const lines = readFileSync('questions/' + file, 'utf8').trim().split(/\r?\n/);
@@ -15,19 +37,11 @@ for (const file of readdirSync('questions').filter(n => n.endsWith('.txt')).sort
     assert(fields.length === 7 && fields.every(Boolean), where + ' missing field');
     const [d, prompt, ...answers] = fields;
     const why = answers.pop();
-    assert(['1','2','3'].includes(d), where + ' difficulty');
-    assert(new Set(answers.map(s => s.replace(/\s/g, ''))).size === 4, where + ' repeated option');
-    const normalized = prompt.replace(/[\s?!.,‘’“”]/g, '');
-    assert(!seen.has(normalized), where + ' repeated question ' + prompt);
-    seen.add(normalized);
-    const id = createHash('sha256').update(line).digest('hex').slice(0,12);
-    assert(!bank[id]);
-    bank[id] = { d: +d, category, prompt, answers, why };
-    counts[+d]++;
+    register({ d: Number(d), category, prompt, answers, why }, line, where);
   }
 }
 console.log('Questions:', seen.size, 'by difficulty:', counts.slice(1));
-assert(seen.size >= 600 && counts.slice(1).every(n => n >= 150));
+assert(seen.size >= 1000 && counts.slice(1).every(n => n >= 150));
 rmSync('dist', {recursive: true, force: true});
 cpSync('public', 'dist', {recursive: true});
 const worker = readFileSync('src/worker.js','utf8');

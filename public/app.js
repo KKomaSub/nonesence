@@ -8,12 +8,12 @@ function save(key,value) {
   try {localStorage['qp-'+key]=JSON.stringify(value);} catch {}
 }
 const schema = {
-  level:[[1,'쉬움'],[2,'보통'],[3,'어려움']],
+  level:[[1,'쉬움'],[2,'보통'],[3,'어려움'],[4,'극악']],
   limit:[[5,'5초'],[10,'10초'],[15,'15초'],[30,'30초'],[0,'무제한']],
   count:[5,10,15,20,30].map(n=>[n,n+'개'])
 };
 const config={level:2,limit:15,count:10};
-const names=['','쉬움','보통','어려움'];
+const names=['',...schema.level.map(([,name])=>name)];
 const modal=$('#modal');
 const recent=read('history',[]);
 let stage='setup',sound=read('audio',true),context,timer,toastTimer,runId=0;
@@ -23,7 +23,8 @@ function face(level) {
   const shapes=[
     '<circle cx="18" cy="17" r="14.5" fill="#80e7aa"/><path d="M13 12v4m10-4v4M12 21q6 8 12 0"/>',
     '<path fill="#ffdc4a" d="M12 2h12l9 9v12l-9 9H12l-9-9V11z"/><path d="M11 12l4 2m10-2-4 2M14 15v2m8-2v2m-10 5q8 5 13-2"/>',
-    '<path fill="#ff829c" d="M5 12Q1 8 3 1l9 5q6-2 12 0l9-5q2 7-2 11a14 14 0 1 1-26 0Z"/><path d="M9 13l6 3m12-3-6 3m-7 0v2m8-2v2M12 22l3 2 3-2 3 2 3-2"/>'
+    '<path fill="#ff829c" d="M5 12Q1 8 3 1l9 5q6-2 12 0l9-5q2 7-2 11a14 14 0 1 1-26 0Z"/><path d="M9 13l6 3m12-3-6 3m-7 0v2m8-2v2M12 22l3 2 3-2 3 2 3-2"/>',
+    '<path fill="#7753cc" d="M9 8 4 1Q1 9 5 15C0 29 12 33 18 33S36 29 31 15Q35 9 32 1L27 8Q18 3 9 8Z"/><path fill="#ffdb4c" d="m8 12 8 5Q8 21 8 12Zm20 0-8 5q8 4 8-5Z" stroke-width="1.6"/><path fill="white" d="M10 22Q18 25 26 22Q18 34 10 22Z" stroke-width="1.7"/>'
   ];
   return '<svg class="face" viewBox="0 0 36 34" fill="none" stroke="#201b25" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes[level-1]+'</svg>';
 }
@@ -125,7 +126,7 @@ async function start() {
   results.length=0;
   const id=++runId;
   try {
-    const q=await call('start',{...config,seen:seen.slice(-160)});
+    const q=await call('start',{...config,seen:seen.slice(-400)});
     if(id!==runId)return;
     token=q.token;
     show('game');
@@ -138,7 +139,7 @@ function render(q) {
   busy=false;
   question=q;
   feedback=null;
-  seen=seen.filter(x=>x!==q.id).slice(-159).concat(q.id);
+  seen=seen.filter(x=>x!==q.id).slice(-399).concat(q.id);
   save('history',seen);
   $('#feedback').hidden=true;
   $('#progress').textContent='Q'+String(q.index+1).padStart(2,'0');
@@ -188,7 +189,8 @@ async function submit(index) {
       if(i===f.correct||i===f.choice) {
         const correct=i===f.correct;
         btn.classList.add(correct?'correct':'wrong');
-        btn.firstChild.innerHTML=icon(correct?'yes':'close');
+        if (f.showOrder) btn.insertAdjacentHTML('beforeend',icon(correct?'yes':'close'));
+        else btn.firstChild.innerHTML=icon(correct?'yes':'close');
         btn.firstChild.setAttribute('aria-label',correct?'정답':'오답');
       }
     }
@@ -233,8 +235,10 @@ function finish(r) {
     '<div class="split"><button class="secondary" id="change">설정 변경</button><button class="secondary" id="review">다시 보기</button><button class="secondary" id="share">'+icon('share')+'공유</button></div>';
   show('result');
   $('#again').onclick=start;$('#change').onclick=home;
-  $('#review').onclick=()=>popup('문제 다시 보기',results.map(({question:q,choice,correct,why},i)=>
-    '<div class="review"><b>'+(i+1)+'. '+escapeHTML(q.prompt)+'</b><p>정답 · '+escapeHTML(q.options[correct])+'</p>'+
+  $('#review').onclick=()=>popup('문제 다시 보기',results.map(({question:q,choice,correct,why,showOrder},i)=>
+    '<div class="review"><b>'+(i+1)+'. '+escapeHTML(q.prompt)+'</b>'+
+    (showOrder?'<ol>'+q.options.map(o=>'<li>'+escapeHTML(o)+'</li>').join('')+'</ol>':'')+
+    '<p>정답 · '+(showOrder?(correct+1)+'번 ':'')+escapeHTML(q.options[correct])+'</p>'+
     (choice!==correct?'<p class="miss">내 답 · '+(choice<0?'시간 초과':escapeHTML(q.options[choice]))+'</p>':'')+
     '<div>'+escapeHTML(why)+'</div></div>').join(''));
   $('#share').onclick=async()=>{

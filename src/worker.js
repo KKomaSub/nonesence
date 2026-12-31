@@ -16,15 +16,24 @@ function shuffle(items) {
   return a;
 }
 function draw(level, count, history) {
-  const seen = new Set(Array.isArray(history) ? history.slice(-160) : []);
-  const groups = Object.values(decks[level]).map(ids =>
-    [...shuffle(ids.filter(id=>seen.has(id))), ...shuffle(ids.filter(id=>!seen.has(id)))]
-  );
-  const selected=[];
-  while (selected.length<count) {
-    for (const group of shuffle(groups)) {
-      if (group.length && selected.length<count) selected.push(group.pop());
+  // Draw from all fresh categories before reusing even one recent question.
+  const recent = Array.isArray(history) ? history.slice(-400) : [];
+  const seen = new Set(recent);
+  const groups = Object.values(decks[level]).map(ids=>shuffle(ids.filter(id=>!seen.has(id))));
+  const selected = [];
+  let active = groups.filter(g=>g.length);
+  while (selected.length<count && active.length) {
+    for (const group of shuffle(active)) {
+      selected.push(group.pop());
+      if (selected.length===count) break;
     }
+    active = active.filter(g=>g.length);
+  }
+  // The least recent IDs have priority once this difficulty has been exhausted.
+  if (selected.length < count) {
+    const older=[...seen].filter(id=>typeof id==='string' && bank[id]?.d===level);
+    const pool=older.slice(0,Math.max(60,count-selected.length));
+    selected.push(...shuffle(pool).slice(0,count-selected.length));
   }
   return selected;
 }
@@ -35,7 +44,7 @@ function nickname(player) {
   return first[n%16]+last[(n>>4)&15]+String((n>>>8)%100).padStart(2,'0');
 }
 function modeOf({level,limit,count}) {
-  if (![1,2,3].includes(level) || ![5,10,15,30,0].includes(limit) || ![5,10,15,20,30].includes(count))
+  if (![1,2,3,4].includes(level) || ![5,10,15,30,0].includes(limit) || ![5,10,15,20,30].includes(count))
     fail(400,'게임 설정을 확인해 주세요.');
   return [level,limit,count].join('-');
 }
@@ -63,7 +72,9 @@ function question(g) {
 }
 function next(g) {
   g.index++;
-  g.order=shuffle([0,1,2,3]);
+  const layouts=bank[g.ids[g.index]].layouts;
+  g.variant=layouts ? Math.floor(Math.random()*layouts.length) : null;
+  g.order=layouts ? layouts[g.variant].order : shuffle([0,1,2,3]);
   g.start=Date.now();
   g.feedback=null;
 }
@@ -108,10 +119,12 @@ async function api(request,db,path,ctx) {
     if (g.feedback) return response();
     const duration=Math.max(0,now-g.start);
     const timeout=b.answer===-1 || (g.limit>0 && duration>g.limit*1000+600);
-    const correct=g.order.indexOf(0);
+    const q=bank[g.ids[g.index]];
+    const layout=q.layouts?.[g.variant];
+    const correct=layout?.answer ?? g.order.indexOf(0);
     if (!timeout && b.answer===correct) g.hits++;
     g.elapsed+=g.limit && timeout?g.limit*1000:duration;
-    g.feedback={choice:timeout?-1:b.answer,correct,hits:g.hits,why:bank[g.ids[g.index]].why};
+    g.feedback={choice:timeout?-1:b.answer,correct,hits:g.hits,why:layout?.why ?? q.why,showOrder:!!layout};
   }
   const change=await db.prepare('UPDATE rounds SET data=?, version=version+1, updated=? WHERE id=? AND version=?')
     .bind(JSON.stringify(g),Date.now(),b.token,row.version).run();

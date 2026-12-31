@@ -53,7 +53,7 @@ legend .ico{width:21px;height:21px;stroke-width:2.4}
   border:1.7px solid var(--line);height:52px;box-shadow:0 1px 1px #21193105;
 }
 .options button{border-width:2px}
-.levels{grid-template-columns:repeat(3,1fr);gap:11px}
+.levels{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
 .levels button{height:82px;flex-direction:column;gap:6px;font-size:16px;border-radius:16px}
 .face{height:32px;width:36px;overflow:visible}
 .options button[aria-pressed="true"]{background:var(--tint);color:#6935de;border-color:var(--purple);font-weight:830}
@@ -186,3 +186,5 @@ dialog .primary{height:52px;font-size:16px;flex:1;margin:0}
 .review .miss{color:#ce344c}
 .review div{color:var(--muted);font-weight:550;margin-top:5px}
 #reload{width:100%}
+.review ol{padding-left:23px;margin:8px 0;font-size:.96em}
+.answer>.ico{width:19px;margin-left:auto}

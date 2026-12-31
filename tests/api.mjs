@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createLocalServer } from '../tools/local.mjs';
+import puzzles from '../questions/shuffle.mjs';
 
 // Use the authored answers, never a test-only route in the deployed Worker.
 const answers = new Map();
@@ -13,9 +14,16 @@ for (const file of readdirSync('questions').filter(name => name.endsWith('.txt')
     answers.set(prompt, { level: Number(level), answer });
   }
 }
+for (const q of puzzles) answers.set(q.prompt, {level:q.d, puzzle:q});
 const mode = {level: 2, limit: 15, count: 5};
 function correct(q) {
-  const i = q.options.indexOf(answers.get(q.prompt).answer);
+  const {puzzle,answer}=answers.get(q.prompt);
+  if (puzzle) {
+    const match=puzzle.layouts.find(l=>l.order.every((x,i)=>puzzle.answers[x]===q.options[i]));
+    assert(match);
+    return match.answer;
+  }
+  const i = q.options.indexOf(answer);
   assert.notEqual(i, -1);
   return i;
 }
@@ -42,8 +50,8 @@ async function setup(t) {
       return data;
     };
   }
-  async function play(post, { settings = mode, hits = settings.count, ms = 1000 } = {}) {
-    let q = await post('start', settings);
+  async function play(post, { settings = mode, hits = settings.count, ms = 1000, seen = [] } = {}) {
+    let q = await post('start', {...settings,seen:seen.slice(-400)});
     const {token} = q;
     const ids = new Set();
     for (let index = 0; index < settings.count; index++) {
@@ -53,12 +61,19 @@ async function setup(t) {
       assert.equal(new Set(q.options).size, 4);
       assert(!ids.has(q.id));
       ids.add(q.id);
+      seen.push(q.id);
       t.mock.timers.tick(ms);
       const right = correct(q);
       const answer = index < hits ? right : (right + 1) % 4;
       const feedback = await post('answer', {token, index, answer});
       assert.equal(feedback.correct, right);
       assert(feedback.why);
+      const {puzzle}=answers.get(q.prompt);
+      assert.equal(feedback.showOrder,!!puzzle);
+      if (puzzle) {
+        const layout=puzzle.layouts.find(l=>l.order.every((x,i)=>puzzle.answers[x]===q.options[i]));
+        assert.equal(feedback.why,layout.why);
+      }
       if (index === settings.count - 1) return feedback.result;
       assert.equal(feedback.result, null);
     }
@@ -92,7 +107,7 @@ test('perfect score, four distinct answers, difficulty and per-round uniqueness'
 test('invalid settings, foreign origin, cookie ownership and round expiry', async t => {
   const {player} = await setup(t);
   const post = player();
-  for (const setting of [{level: 0}, {limit: -1}, {count: 500}]) {
+  for (const setting of [{level: 0}, {level:5}, {limit: -1}, {count: 500}]) {
     await post('start', {...mode, ...setting}, 400);
   }
   await post('start', mode, 403, {origin: 'https://example.com'});
@@ -175,4 +190,19 @@ test('top 10 only, rounded percentile for everyone, ties share a place', async t
   assert.equal(list.length, 10);
   assert.deepEqual(list.map(row => row.place), [1,1,3,4,5,6,7,8,9,10]);
   assert(!list.some(row => row.mine));
+});
+
+test('new difficulty keeps its own board, rotates every puzzle and preserves shuffled explanations', async t => {
+  const {player,play}=await setup(t);
+  const post=player();
+  const seen=[],settings={level:4,limit:0,count:30};
+  const n=[...answers.values()].filter(x=>x.level===4).length;
+  assert(n>=200);
+  for(let r=0;r<Math.ceil(n/settings.count);r++){
+    const result=await play(post,{settings,seen});
+    assert.equal(result.hits,settings.count);
+  }
+  assert.equal(new Set(seen.slice(0,n)).size,n);
+  assert.equal((await post('board',settings)).list.length,1);
+  assert.deepEqual((await post('board',{...settings,level:3})).list,[]);
 });
