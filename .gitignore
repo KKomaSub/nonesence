@@ -3,3 +3,8 @@ dist/
 .wrangler/
 node_modules/
 *.sqlite*
+android/out/
+*.jks
+*.keystore
+*.apk
+*.idsig
