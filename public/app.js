@@ -17,7 +17,7 @@ const schema = {
 const routes=['classic','laugh','show'];
 const pack=routes.indexOf(new URLSearchParams(location.search).get('pack'));
 const studio=pack<0 || pack===2;
-const config={pack:studio?2:pack,level:2,limit:15,count:10};
+const config={pack:studio?2:pack,level:2,limit:studio?0:15,count:10};
 const classicLevels=schema.level;
 const showLevels=[[1,'순한맛'],[2,'매운맛'],[3,'불맛'],[4,'나락']];
 if(studio) schema.level=showLevels;
@@ -44,6 +44,8 @@ function face(level) {
 function options(){
   const saved=read(configKey,{})||{};
   document.body.classList.toggle('studio',studio);
+  $('#settings').open=!studio;
+  if(studio)$('#levelTitle').textContent='억까 강도';
   if(!studio){
     document.title='넌센스 억까퀴즈 · 퀴즈팝';
     $('h1 img').src='/title.svg';
@@ -69,6 +71,7 @@ function options(){
         config[key]=value;
         for(const el of group.children) el.setAttribute('aria-pressed',el===btn);
         save(configKey,config);
+        if(studio)paintVoice();
         tone('click');
       };
       group.append(btn);
@@ -93,7 +96,7 @@ function tone(kind) {
 }
 function paintSound(){
   $('#sound').innerHTML=icon(sound?'sound':'mute');
-  $('#sound').setAttribute('aria-label',sound?'소리 끄기':'소리 켜기');
+  $('#sound').setAttribute('aria-label',$('#sound').title=sound?'효과음 끄기':'효과음 켜기');
 }
 $('#sound').onclick=()=>{sound=!sound;save('audio',sound);tone('click');paintSound();};
 function notify(message) {
@@ -102,6 +105,66 @@ function notify(message) {
   $('#toast').textContent=message;
   toastTimer=setTimeout(()=>$('#toast').hidden=true,2600);
 }
+// The browser reads only the public show script. Never hold up the game for audio.
+const speech=studio && window.SpeechSynthesisUtterance && window.speechSynthesis;
+let autoVoice=!!speech && read('narrator',false)===true;
+let currentLine='', speaking=null;
+function paintVoice(){
+  $('#summary').textContent=names[config.level]+' · '+config.count+'문제 · '+(config.limit?config.limit+'초':'무제한');
+  $('#readAloud').disabled=!speech;
+  $('#readAloud').setAttribute('aria-checked',String(autoVoice));
+  $('#voiceNote').hidden=!!speech && !(autoVoice && config.limit);
+  $('#voiceNote').textContent=!speech?'이 브라우저에서는 음성을 지원하지 않아요.':'읽는 동안에도 제한시간은 흘러요.';
+  $('#voice').innerHTML=icon('mic')+'음성 '+(autoVoice?'켬':'끔');
+  $('#voice').setAttribute('aria-pressed',String(autoVoice));
+  $('#voice').title='진행자 자동 읽기';
+}
+function hush(){
+  if(!speaking)return;
+  speaking=null;
+  document.body.classList.remove('talking');
+  speech.cancel();
+}
+function speak(line){
+  hush();
+  if(!line || !speech || document.hidden || modal.open)return;
+  try {
+    const voice=new SpeechSynthesisUtterance(line);
+    voice.lang='ko-KR';
+    voice.rate=1.05;
+    const korean=speech.getVoices().filter(v=>/^ko(?:[-_]|$)/i.test(v.lang));
+    if(korean.length)voice.voice=korean.find(v=>v.localService) || korean[0];
+    speaking=voice;
+    voice.onstart=()=>{if(speaking===voice)document.body.classList.add('talking');};
+    voice.onend=voice.onerror=e=>{
+      if(speaking!==voice)return;
+      speaking=null;
+      document.body.classList.remove('talking');
+      if(e.error && !['canceled','interrupted'].includes(e.error))voiceUnavailable();
+    };
+    speech.speak(voice);
+  }catch{voiceUnavailable();}
+}
+function voiceUnavailable(){
+  autoVoice=false;
+  hush();
+  paintVoice();
+  notify('음성을 재생하지 못했어요. 기기의 한국어 음성 설정을 확인해 주세요.');
+}
+function announce(line){
+  currentLine=line;
+  if(autoVoice)speak(line);
+}
+$('#readAloud').onclick=$('#voice').onclick=()=>{
+  autoVoice=!autoVoice;
+  save('narrator',autoVoice);
+  paintVoice();
+  if(!autoVoice)hush();
+  else speak(stage==='setup'?'오늘의 게스트는 바로 당신입니다. 가장 화제가 될 답을 골라 주세요!':currentLine);
+};
+$('#replay').onclick=()=>speak(currentLine);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();});
+window.addEventListener('pagehide',hush);
 async function call(action,data) {
   const response=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)});
   const result=await response.json();
@@ -109,13 +172,17 @@ async function call(action,data) {
   return result;
 }
 function show(id) {
+  hush();
   stage=id;
   for (const el of document.querySelectorAll('main section')) el.hidden=el.id!==id;
   $('#board').hidden=id==='game';
   $('#switch').hidden=id!=='setup';
+  $('#voice').hidden=!speech || id==='setup';
+  $('#replay').hidden=!speech || id!=='game';
   window.scrollTo(0,0);
 }
 function popup(title,content) {
+  hush();
   modal.innerHTML='<div class="modalhead"><h2 id="modal-title">'+title+'</h2><button id="cancel" aria-label="닫기" class="plain">'+icon('close')+'</button></div>'+content;
   $('#cancel').onclick=()=>modal.close();
   if(!modal.open) modal.showModal();
@@ -127,6 +194,7 @@ function home(){
   modal.close();
   busy=false;
   $('#start').disabled=false;
+  if(studio)$('#settings').open=false;
   show('setup');
 }
 function exitGame(){
@@ -148,6 +216,7 @@ function retry(error,fn) {
 }
 async function start() {
   if(busy)return;
+  hush();
   tone('start');
   busy=true;
   $('#start').disabled=true;
@@ -188,6 +257,10 @@ function render(q) {
   });
   window.scrollTo(0,0);
   $('#prompt').focus({preventScroll:true});
+  if(studio){
+    const choices=q.left==null ? q.options.map((option,i)=>(i+1)+'번, '+option).join('. ') : '';
+    announce((q.left==null?(q.index+1)+'번 질문. ':'')+q.prompt+(choices?' … '+choices:''));
+  }
   $('#clock').classList.remove('urgent');
   if(q.left==null){$('#clock span').textContent='무제한';return;}
   deadline=Date.now()+q.left;
@@ -202,6 +275,8 @@ function tick() {
 }
 async function submit(index) {
   if(busy||feedback||stage!=='game')return;
+  hush();
+  currentLine='';
   const id=runId;
   busy=true;
   clearInterval(timer);
@@ -217,7 +292,7 @@ async function submit(index) {
     results.push({question,...f});
     if(studio) {
       tone(f.story.points>=30?'yes':'no');
-      present(results.at(-1),{popup,tone,modal});
+      present(results.at(-1),{popup,tone,modal,announce});
     } else {
       tone(right?'yes':'no');
       for (const [i,btn] of buttons.entries()){
@@ -244,6 +319,8 @@ async function submit(index) {
 }
 async function advance() {
   if(!feedback || busy)return;
+  hush();
+  currentLine='';
   if(feedback.result)return finish(feedback.result);
   const id=runId;
   busy=true;
@@ -269,11 +346,19 @@ function finish(r) {
   $('#result').innerHTML=(studio?finale(r,results):'<img src="/pop.svg" alt=""><h2>'+heading+'</h2>'+
     '<p class="score"><strong>'+r.hits+'</strong> / '+config.count+'</p>')+
     '<p class="sub">'+escapeHTML(r.nickname)+' · '+packName()+' · '+names[config.level]+' · '+(config.limit?config.limit+'초':'무제한')+(r.personalBest?' · 내 최고 기록!':'')+'</p>'+
-    '<div class="stats"><div>'+r.total.toLocaleString()+'명 중<b>'+percent+'</b></div>'+rank+'<div>풀이 시간<b>'+time(r.elapsed)+'</b></div></div>'+
+    '<div class="stats"><div>'+r.total.toLocaleString()+'명 중<b>'+percent+'</b></div>'+rank+'<div>'+(studio?'응답 시간':'풀이 시간')+'<b>'+time(r.elapsed)+'</b></div></div>'+
     '<button class="primary" id="again">'+icon('again')+(studio?'재출연하기':'한 판 더')+'</button>'+
     '<div class="split"><button class="secondary" id="change">설정 변경</button><button class="secondary" id="review">다시 보기</button><button class="secondary" id="share">'+icon('share')+'공유</button></div>';
   show('result');
-  $('#again').onclick=start;$('#change').onclick=home;
+  if(studio)announce('오늘의 방송 종료! '+$('#result h2').textContent+'. 화제성 '+r.hits+'점입니다.');
+  $('#again').onclick=start;
+  $('#change').onclick=()=>{
+    home();
+    if(studio){
+      $('#settings').open=true;
+      $('#settings').scrollIntoView({block:'nearest'});
+    }
+  };
   $('#review').onclick=()=>studio?popup('방송 다시 보기',flashback(results)):popup('문제 다시 보기',results.map(({question:q,choice,correct,why,showOrder},i)=>
     '<div class="review"><b>'+(i+1)+'. '+escapeHTML(q.prompt)+'</b>'+
     (showOrder?'<ol>'+q.options.map(o=>'<li>'+escapeHTML(o)+'</li>').join('')+'</ol>':'')+
@@ -325,3 +410,4 @@ async function board(){
   }
 }
 options();paintSound();
+if(studio)paintVoice();

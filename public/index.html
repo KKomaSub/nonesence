@@ -24,6 +24,8 @@
     <symbol id="i-yes" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="3"/></symbol>
     <symbol id="i-again" viewBox="0 0 24 24"><path d="M4 10a8.4 8.4 0 1 1 2 8M4 4v6h6"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
   </svg>
   <header>
     <a href="/" id="home" aria-label="퀴즈팝 홈">
@@ -37,7 +39,9 @@
     <nav>
       <button type="button" class="small" id="switch">다른 퀴즈</button>
       <button type="button" class="small" id="board"><svg class="ico"><use href="#i-cup"/></svg>랭킹</button>
-      <button type="button" class="round" aria-label="소리 끄기" id="sound"><svg class="ico"><use href="#i-sound"/></svg></button>
+      <button type="button" class="small" id="replay" hidden><svg class="ico"><use href="#i-again"/></svg>다시 듣기</button>
+      <button type="button" class="small" id="voice" hidden></button>
+      <button type="button" class="round" aria-label="효과음 끄기" id="sound"><svg class="ico"><use href="#i-sound"/></svg></button>
     </nav>
   </header>
   <main>
@@ -48,9 +52,19 @@
       </div>
       <div class="panel settings">
         <div id="packs" hidden data-show="%SHOW%" data-laugh="%LAUGH%" data-classic="%CLASSIC%"></div>
-        <div class="cue"><b class="onair">ON AIR</b><span>뭘 골라도 논란, 터질수록 고득점!</span></div>
+        <div class="preview">
+          <div class="cue"><b class="onair">ON AIR</b>오늘의 게스트는 당신!</div>
+          <p>답을 고르면 제작진이 내 말을 비틀어요.<br><b>논란이 클수록 화제성 점수가 올라요.</b></p>
+          <div class="sample">
+            <div><b>MC 팝이</b>첫 출연, 누구 덕분인가요?</div>
+            <div><b>내 답</b>“엄마요!”</div>
+            <div><b>억까 자막</b>아버지 공로 전면 부인<strong>+50점</strong></div>
+          </div>
+        </div>
+        <details id="settings">
+        <summary><span id="summary"></span><b>설정<svg class="ico"><use href="#i-down"/></svg></b></summary>
         <fieldset>
-          <legend><svg class="ico"><use href="#i-level"/></svg>난이도</legend>
+          <legend><svg class="ico"><use href="#i-level"/></svg><span id="levelTitle">난이도</span></legend>
           <div class="options levels" id="levels"></div>
         </fieldset>
         <fieldset>
@@ -61,7 +75,14 @@
           <legend><svg class="ico"><use href="#i-copy"/></svg>문제 수<span class="total">전체 %SHOW%문제</span></legend>
           <div class="options" id="counts"></div>
         </fieldset>
-        <button class="primary" id="start">출연하기<svg class="ico"><use href="#i-go"/></svg></button>
+        </details>
+        <div class="narrator">
+          <button type="button" id="readAloud" role="switch" aria-checked="false">
+            <svg class="ico"><use href="#i-mic"/></svg>MC가 읽어주기<i></i>
+          </button>
+          <small id="voiceNote" hidden></small>
+        </div>
+        <button class="primary" id="start">퀴즈쇼 시작<svg class="ico"><use href="#i-go"/></svg></button>
       </div>
     </section>
     <section id="game" class="panel" hidden>
@@ -72,8 +93,9 @@
         <button type="button" class="plain" id="leave" aria-label="그만하기"><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
       <div class="track"><div></div></div>
-      <div class="hostbar"><img src="/host.svg" width="76" height="50" alt=""><b class="onair">ON AIR</b></div>
+      <div class="hostbar"><img src="/host.svg" width="76" height="50" alt=""><b class="onair">ON AIR</b><strong>MC 팝이</strong></div>
       <h2 id="prompt" tabindex="-1"></h2>
+      <div class="pickHint">내가 할 대답을 골라 주세요</div>
       <div class="answers"></div>
       <div id="feedback" hidden aria-live="polite">
         <p id="explain"><b></b><span></span></p>

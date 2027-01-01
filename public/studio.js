@@ -47,12 +47,12 @@ function edits(r) {
 }
 function showNews(r){
   const story=r.story;
-  $('#news').innerHTML='<div class="pick"><span>“'+esc(quote(r))+'”</span><b>+'+story.points+'점</b></div>'+
-    '<div class="headline"><small>속보</small><strong>'+esc(story.title)+'</strong></div>'+
-    '<div class="mc"><img width="69" height="45" src="/host.svg" alt="진행자 팝이"><span>'+esc(story.mc)+'</span></div>'+
-    (r.excuse?'<div class="second"><small>해명 &nbsp; “'+esc(r.excuse[0])+'”</small><b>2차 속보 &nbsp; '+esc(r.excuse[1])+'</b>'+esc(r.excuse[2])+'</div>':'');
+  $('#news').innerHTML='<div class="pick"><small>'+(r.choice<0?'시간 초과':'내가 한 말')+'</small><span>“'+esc(quote(r))+'”</span><b>+'+story.points+'점</b></div>'+
+    '<div class="headline"><small>억까 자막</small><strong>'+esc(story.title)+'</strong></div>'+
+    '<div class="mc"><img width="69" height="45" src="/host.svg" alt=""><span><small>MC 팝이</small>'+esc(story.mc)+'</span></div>'+
+    (r.excuse?'<div class="second"><small>내 해명 &nbsp; “'+esc(r.excuse[0])+'”</small><b>2차 속보 &nbsp; '+esc(r.excuse[1])+'</b>'+esc(r.excuse[2])+'</div>':'');
 }
-export function present(r,{popup,tone,modal}){
+export function present(r,{popup,tone,modal,announce}){
   $('#game').classList.add('aired');
   $('#buzz').textContent='화제성 '+r.hits+'점';
   $('.answers').hidden=true;
@@ -64,7 +64,7 @@ export function present(r,{popup,tone,modal}){
   more.onclick=()=>{
     if(r.excuse)return popup('뭘 골라도 속보',edits(r));
     const lines=r.replies??=drawThree();
-    popup('해명하시겠어요?', '<p class="replay">“'+esc(quote(r))+'”</p>'+
+    popup('해명도 자막으로 나갑니다!', '<p class="replay">“'+esc(quote(r))+'”</p>'+
       lines.map(([reply],n)=>'<button type="button" class="reply" data-n="'+n+'">'+esc(reply)+'</button>').join('')+
       '<button type="button" class="seeEdits">다른 답도 볼래요</button>');
     modal.querySelector('.seeEdits').onclick=()=>popup('뭘 골라도 속보',edits(r));
@@ -72,12 +72,14 @@ export function present(r,{popup,tone,modal}){
       r.excuse=lines[Number(btn.dataset.n)];
       modal.close();
       showNews(r);
+      announce('방금 들어온 해명입니다. '+r.excuse[0]+' … 2차 속보! '+r.excuse[1]+'. '+r.excuse[2]);
       more.textContent='다른 답 보기';
       tone('no');
       if($('#next').getBoundingClientRect().bottom>innerHeight-10)$('#next').scrollIntoView({block:'nearest'});
     };
   };
   showNews(r);
+  announce((r.choice<0?'시간 초과! ':'')+'속보입니다. '+r.story.title+'. '+r.story.mc);
 }
 export function flashback(results){
   return results.map((r,i)=>'<div class="review"><b>'+(i+1)+'. '+esc(r.question.prompt)+'</b>'+
