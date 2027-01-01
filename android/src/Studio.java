@@ -35,7 +35,7 @@ public final class Studio extends Activity {
     private AlertDialog dialog;
     private int epoch;
     private final Runnable erase=()->{
-        if(!active) { clearInput(); js("erase"); }
+        if(!active) { clearInput(); forgetBook(); js("erase"); }
     };
 
     @Override public void onCreate(Bundle state) {
@@ -92,43 +92,61 @@ public final class Studio extends Activity {
         started=true;
         if(closed || status!=TextToSpeech.SUCCESS || voice==null) return;
         try {
-            Voice best=null;
-            for(Voice v:voice.getVoices()) {
+            // Keep the same speaker across the show, preferring a high-quality offline Korean voice.
+            List<Voice> candidates=new ArrayList<>();
+            Set<Voice> available=voice.getVoices();
+            if(available!=null) for(Voice v:available) {
                 if(!v.getLocale().getLanguage().equals("ko") || v.isNetworkConnectionRequired()
-                        || (v.getFeatures()!=null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))) continue;
-                if(best==null || best.getQuality()<v.getQuality()) best=v;
+                    || (v.getFeatures()!=null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))) continue;
+                candidates.add(v);
             }
-            if(best==null || voice.setVoice(best)!=TextToSpeech.SUCCESS) return;
-            voice.setSpeechRate(1.03f);
-            voice.setPitch(1.05f);
+            candidates.sort((a,b)->Integer.compare(voiceScore(b),voiceScore(a)));
+            for(Voice v:candidates){
+                if(voice.setVoice(v)==TextToSpeech.SUCCESS){ready=true;break;}
+            }
+            if(!ready) return;
             voice.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 public void onStart(String id){}
                 public void onDone(String id){ui.post(()->js("spoken",id,true));}
                 public void onError(String id){ui.post(()->js("spoken",id,false));}
             });
-            ready=true;
         } catch(RuntimeException ignored){ ready=false; }
+    }
+    private static int voiceScore(Voice v){
+        String label=v.getName().toLowerCase(Locale.ROOT);
+        int score=v.getQuality()*10;
+        if("KR".equals(v.getLocale().getCountry()))score+=60;
+        if(label.contains("neural") || label.contains("premium") || label.contains("enhanced") || label.contains("high"))score+=80;
+        if(label.contains("legacy") || label.contains("compact"))score-=40;
+        return score;
     }
     private int speechId=-1;
     private void stopAudio(){
         speechId=-1;
         if(ready) voice.stop();
     }
-    private void speakNow(String text,int id,int retries) {
+    private void speakNow(String text,int id,int rate,int pitch,int retries) {
         if(closed || speechId!=id) return;
-        if(!started && retries>0){ui.postDelayed(()->speakNow(text,id,retries-1),150);return;}
-        if(!active || !ready || text.length()>600 ||
-            voice.speak(text,TextToSpeech.QUEUE_FLUSH,null,String.valueOf(id))==TextToSpeech.ERROR)
-            js("spoken",String.valueOf(id),false);
+        if(!started && retries>0){ui.postDelayed(()->speakNow(text,id,rate,pitch,retries-1),150);return;}
+        if(active && ready && text.length()<=600)try{
+            voice.setSpeechRate(Math.max(85,Math.min(114,rate))/100f);
+            voice.setPitch(Math.max(92,Math.min(108,pitch))/100f);
+            if(voice.speak(text,TextToSpeech.QUEUE_FLUSH,null,String.valueOf(id))!=TextToSpeech.ERROR)return;
+        }catch(RuntimeException ignored){}
+        js("spoken",String.valueOf(id),false);
     }
+
     public final class Host {
-        @JavascriptInterface public void speak(String text,int id){
-            ui.post(()->{ speechId=id; speakNow(text,id,15); });
+        @JavascriptInterface public void speak(String text,int id,int rate,int pitch){
+            ui.post(()->{ speechId=id; speakNow(text,id,rate,pitch,15); });
         }
+        @JavascriptInterface public void loadAll(){ ui.post(Studio.this::confirmBook); }
+        @JavascriptInterface public void analyze(String ids){ ui.post(()->confirmBatch(ids)); }
+        @JavascriptInterface public void resetBook(){ ui.post(()->{ clearInput(); forgetBook(); }); }
         @JavascriptInterface public void stop(){ ui.post(Studio.this::stopAudio); }
         @JavascriptInterface public void pick(){ ui.post(()->{ if(active && !reading) pickContact(); }); }
         @JavascriptInterface public void manual(){ ui.post(()->{ if(active && !reading) form("",null,""); }); }
-        @JavascriptInterface public void release(){ ui.post(()->{ clearInput(); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE); }); }
+        @JavascriptInterface public void release(){ ui.post(()->{ clearInput(); forgetBook(); getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE); }); }
         @JavascriptInterface public void protect(){ ui.post(()->getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE)); }
         @JavascriptInterface public void exit(){ ui.post(()->finish()); }
         @JavascriptInterface public void online(){ ui.post(()->{
@@ -146,6 +164,95 @@ public final class Studio extends Activity {
         reading=false;
         pendingNumbers=null; pendingAlias=null;
     }
+    private Directory directory;
+    private int[] queuedIds;
+    private static final int CONTACTS=31, BOOK_SMS=32;
+    private int requested;
+    private void forgetBook(){
+        directory=null;
+        queuedIds=null;
+        requested=0;
+    }
+    private void confirmBook(){
+        if(closed || !active || reading || requested!=0) return;
+        clearInput();
+        dialog=new AlertDialog.Builder(this)
+            .setTitle("연락처 전체를 불러올까요?")
+            .setMessage("이 기기의 주소록에서 이름과 전화번호를 읽어요. 이름은 출연자 명단에, 번호는 따로 동의한 문자 분석에만 사용해요.\n\n앱이 저장하거나 전송하지 않으며 홈으로 가면 명단을 지워요. 지금은 문자함을 열지 않아요.")
+            .setPositiveButton("동의하고 불러오기",(d,w)->askAccess(CONTACTS))
+            .setNegativeButton("취소",null).show();
+    }
+    private void confirmBatch(String data){
+        if(directory==null || !active || closed || reading || requested!=0) return;
+        try{
+            org.json.JSONArray items=new org.json.JSONArray(data);
+            if(items.length()<1 || items.length()>directory.size()) return;
+            final int[] ids=new int[items.length()];
+            for(int i=0;i<ids.length;i++) ids[i]=items.getInt(i);
+            clearInput();
+            dialog=new AlertDialog.Builder(this)
+                .setTitle("선택한 "+ids.length+"명의 문자를 분석할까요?")
+                .setMessage("이 명단에 있는 사람과 주고받은 SMS를 1인당 최근 100건까지 한 번 분석해요. 시스템 권한은 전체 SMS 읽기입니다.\n\n원문은 저장하거나 보내지 않고 기기에서 소재별 횟수만 세요. 여러 사람이 공유하는 번호와 카카오톡·RCS·MMS는 제외해요.")
+                .setNegativeButton("취소",null)
+                .setPositiveButton("동의하고 분석",(d,k)->{queuedIds=ids;askAccess(BOOK_SMS);}).show();
+        } catch(org.json.JSONException ignored){ notice("명단을 다시 골라 주세요."); }
+    }
+    private void askAccess(int what){
+        requested=what;
+        String permission=what==CONTACTS?Manifest.permission.READ_CONTACTS:Manifest.permission.READ_SMS;
+        if(checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED){bookResult(what,true);return;}
+        try {requestPermissions(new String[]{permission},what);}
+        catch(RuntimeException e){bookResult(what,false);}
+    }
+    private void bookResult(int what,boolean granted){
+        if(requested!=what || closed)return;
+        requested=0;
+        final boolean listing=what==CONTACTS;
+        final int[] ids=queuedIds;
+        final Directory current=directory;
+        queuedIds=null;
+        if(!granted){
+            notice(listing?"주소록 권한이 없어요. 한 명씩 고르거나 별명을 넣을 수 있어요.":"문자 접근이 허용되지 않았어요. 이름만으로도 시작할 수 있어요.");
+            return;
+        }
+        if(!listing && (ids==null || current==null)) return;
+        final int run=++epoch;
+        reading=true;
+        final CancellationSignal signal=new CancellationSignal();
+        cancelRead=signal;
+        dialog=new AlertDialog.Builder(this)
+            .setTitle(listing?"연락처를 불러오는 중":"대화 소재를 찾는 중")
+            .setNegativeButton("취소",(d,k)->clearInput()).setOnCancelListener(d->clearInput()).show();
+        reader.execute(()->{
+            try{
+                Directory loaded=listing?Directory.load(getContentResolver(),signal):current;
+                org.json.JSONArray rows=listing?loaded.publicList():loaded.analyze(getContentResolver(),ids,signal);
+                signal.throwIfCanceled();
+                // Avoid a huge single WebView evaluation on large address books.
+                int total=rows.length();
+                for(int start=0;start<total;start+=200){
+                    final org.json.JSONArray batch=new org.json.JSONArray();
+                    for(int i=start;i<Math.min(start+200,total);i++) batch.put(rows.opt(i));
+                    boolean first=start==0;
+                    ui.post(()->{ if(run==epoch && !closed)js("batch",batch,first); });
+                }
+                ui.post(()->{
+                    if(epoch!=run || closed)return;
+                    clearInput();
+                    if(listing && total==0){notice("주소록에 불러올 연락처가 없어요.");return;}
+                    directory=loaded;
+                    js("listed",listing);
+                });
+            }catch(RuntimeException e){
+                ui.post(()->{
+                    if(epoch!=run || closed)return;
+                    clearInput();
+                    notice(listing?"연락처를 읽을 수 없어요. 권한을 확인해 주세요.":"SMS를 읽을 수 없어요. 이름만으로 진행해 주세요.");
+                });
+            }
+        });
+    }
+
     private void pickContact(){
         Intent i=new Intent(Intent.ACTION_PICK).setType(Phone.CONTENT_TYPE);
         try { startActivityForResult(i,PICK); }
@@ -237,6 +344,10 @@ public final class Studio extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] names,int[] grants){
         super.onRequestPermissionsResult(request,names,grants);
+        if(request==CONTACTS || request==BOOK_SMS){
+            bookResult(request,grants.length>0 && grants[0]==PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         if(request==READ && pendingAlias!=null) {
             if(grants.length>0 && grants[0]==PackageManager.PERMISSION_GRANTED) readOnce();
             else denied();
@@ -294,7 +405,7 @@ public final class Studio extends Activity {
         js("resume");
     }
     @Override protected void onDestroy(){
-        closed=true; clearInput(); ui.removeCallbacksAndMessages(null);
+        closed=true; clearInput(); forgetBook(); ui.removeCallbacksAndMessages(null);
         reader.shutdownNow();
         if(voice!=null){voice.stop();voice.shutdown();}
         page.removeJavascriptInterface("Stage");

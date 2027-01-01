@@ -32,7 +32,7 @@ if [ -z "${QUIZ_KEYSTORE:-}" ]; then
     keytool -genkeypair -keystore "$ks" -alias "$alias" -keyalg RSA -keysize 3072 -validity 9000 -dname "CN=QuizPop Development" -storepass:env QUIZ_PASS
   fi
 fi
-apk="$out/QuizPop-1.0.0.apk"
+apk="$out/QuizPop-1.1.0.apk"
 "$bt/apksigner" sign --ks "$ks" --ks-key-alias "$alias" --ks-pass env:QUIZ_PASS --out "$apk" "$out/aligned.apk"
 "$bt/apksigner" verify --verbose "$apk"
 "$bt/aapt" dump permissions "$apk"

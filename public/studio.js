@@ -72,14 +72,21 @@ export function present(r,{popup,tone,modal,announce}){
       r.excuse=lines[Number(btn.dataset.n)];
       modal.close();
       showNews(r);
-      announce('방금 들어온 해명입니다. '+r.excuse[0]+' … 2차 속보! '+r.excuse[1]+'. '+r.excuse[2]);
+      announce([
+        {text:'방금 들어온 해명입니다. '+r.excuse[0]},
+        {text:'2차 속보! '+r.excuse[1],role:'news',pause:270},
+        {text:r.excuse[2],pause:320}
+      ]);
       more.textContent='다른 답 보기';
       tone('no');
       if($('#next').getBoundingClientRect().bottom>innerHeight-10)$('#next').scrollIntoView({block:'nearest'});
     };
   };
   showNews(r);
-  announce((r.choice<0?'시간 초과! ':'')+'속보입니다. '+r.story.title+'. '+r.story.mc);
+  announce([
+    {text:(r.choice<0?'시간 초과! ':'속보입니다. ')+r.story.title,role:'news'},
+    {text:r.story.mc,pause:320}
+  ]);
 }
 export function flashback(results){
   return results.map((r,i)=>'<div class="review"><b>'+(i+1)+'. '+esc(r.question.prompt)+'</b>'+

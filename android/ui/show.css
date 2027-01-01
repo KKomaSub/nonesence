@@ -103,3 +103,10 @@ small{font-size:13px;font-weight:620;color:#70667c}
 @media(max-height:510px){.poster{max-width:260px;margin:auto}.desk .host{width:19%}}
 @media(prefers-reduced-motion:no-preference){.cut,.question,.choice,.say{animation:in .23s ease-out both}.choice:nth-child(2){animation-delay:.06s}.choice:nth-child(3){animation-delay:.12s}.choice:nth-child(4){animation-delay:.18s}.outcome .cut{animation-delay:.14s}.outcome .say{animation-delay:.44s}
 @keyframes in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}}
+.roll{text-align:center;background:#f6f2ff;border-radius:20px;padding:24px;margin:14px 0 6px}
+.roll h2{color:#5925bc;margin:6px auto}
+.bookControls [data-act=hold]{background:#f4eeff;min-width:110px}
+.bookControls button:disabled{opacity:.4}
+.nameSwitch{border-top:1px dashed #dbd2ed;border-radius:0;width:100%;color:#504162;min-height:46px;font-size:14px}
+.nameSwitch .ico{width:18px}
+.rosterNote{text-align:center;font-size:14px;color:#fff0bf;margin-top:19px;font-weight:650}

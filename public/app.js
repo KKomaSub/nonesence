@@ -108,7 +108,44 @@ function notify(message) {
 // The browser reads only the public show script. Never hold up the game for audio.
 const speech=studio && window.SpeechSynthesisUtterance && window.speechSynthesis;
 let autoVoice=!!speech && read('narrator',false)===true;
-let currentLine='', speaking=null;
+let currentLine=null, speaking=null, breakTimer;
+// Warming up the list now lets browsers load installed voices before the first cue.
+if(speech)try{speech.getVoices();}catch{}
+const digits='영일이삼사오육칠팔구';
+function koreanNumber(number) {
+  if(number==='0')return '영';
+  if(number.length>4||/^0/.test(number))return [...number].map(n=>digits[n]).join(' ');
+  return [...number].map((n,i)=>{
+    const place=number.length-i-1;
+    return n==='0'?'':(place&&n==='1'?'':digits[n])+['','십','백','천'][place];
+  }).join('');
+}
+function counter(number){
+  if(+number===0||+number>=100)return koreanNumber(number);
+  if(+number===20)return '스무';
+  const tens=['','열','스물','서른','마흔','쉰','예순','일흔','여든','아흔'];
+  const ones=['','한','두','세','네','다섯','여섯','일곱','여덟','아홉'];
+  return tens[Math.floor(+number/10)]+ones[+number%10];
+}
+function spokenText(text){
+  return text
+    .replace(/ㅋ{2,}/g,'크크크').replace(/ㅎ{2,}/g,'하하').replace(/ㅇㅇ+/g,'응응')
+    .replaceAll('ㅇㅋ','오케이').replaceAll('ㄴㄴ','노노').replaceAll('ㄱㄱ','고고')
+    .replaceAll('4K','포케이').replaceAll('TV','티비').replaceAll('MC','엠씨').replaceAll('X','엑스')
+    .replace(/(\d{4,})번/g,(_,number)=>[...number].map(n=>digits[n]).join(' ')+' 번')
+    .replace(/(\d+)(명|시간|개(?!월)|살|번째)/g,(_,number,unit)=>counter(number)+' '+unit)
+    .replace(/(\d+)\.(\d+)/g,(_,a,b)=>koreanNumber(a)+' 점 '+[...b].map(n=>digits[n]).join(' '))
+    .replace(/\d+/g,koreanNumber)
+    .replace(/[…]+\s*/g,', ').replace(/[‘’“”]/g,'').replace(/, *([!?.]|$)/g,'$1').trim();
+}
+function voiceRank(v){
+  // Prefer high-quality Korean voices to shifting the pitch of a generic one.
+  const enhanced=/natural|neural|premium|enhanced|siri|고품질|프리미엄|자연스러운/i.test(v.name);
+  return (enhanced?10:0)+(v.default?2:0)+(v.localService?1:0);
+}
+function koreanVoices(){
+  return speech.getVoices().filter(v=>/^ko(?:[-_]|$)/i.test(v.lang)).sort((a,b)=>voiceRank(b)-voiceRank(a));
+}
 function paintVoice(){
   $('#summary').textContent=names[config.level]+' · '+config.count+'문제 · '+(config.limit?config.limit+'초':'무제한');
   $('#readAloud').disabled=!speech;
@@ -120,30 +157,48 @@ function paintVoice(){
   $('#voice').title='진행자 자동 읽기';
 }
 function hush(){
+  clearTimeout(breakTimer);
   if(!speaking)return;
   speaking=null;
   document.body.classList.remove('talking');
   speech.cancel();
 }
-function speak(line){
+function speak(script){
   hush();
-  if(!line || !speech || document.hidden || modal.open)return;
-  try {
-    const voice=new SpeechSynthesisUtterance(line);
-    voice.lang='ko-KR';
-    voice.rate=1.05;
-    const korean=speech.getVoices().filter(v=>/^ko(?:[-_]|$)/i.test(v.lang));
-    if(korean.length)voice.voice=korean.find(v=>v.localService) || korean[0];
-    speaking=voice;
-    voice.onstart=()=>{if(speaking===voice)document.body.classList.add('talking');};
-    voice.onend=voice.onerror=e=>{
-      if(speaking!==voice)return;
-      speaking=null;
-      document.body.classList.remove('talking');
-      if(e.error && !['canceled','interrupted'].includes(e.error))voiceUnavailable();
-    };
-    speech.speak(voice);
-  }catch{voiceUnavailable();}
+  if(!script || !speech || document.hidden || modal.open)return;
+  const cues=typeof script==='string'?[{text:script}]:script;
+  function play(index,localOnly=false){
+    if(document.hidden || modal.open)return;
+    const {text,role='host'}=cues[index];
+    try{
+      const line=new SpeechSynthesisUtterance(spokenText(text));
+      line.lang='ko-KR';
+      line.rate=role==='news' ? 0.97 : role==='choice' ? 1 : 1.03;
+      const voices=koreanVoices();
+      const [host,anchor]=voices;
+      const local=voices.find(v=>v.localService);
+      // Give headlines a separate anchor only if its quality matches the host's.
+      const useAnchor=role==='news' && anchor && voiceRank(host)-voiceRank(anchor)<=3;
+      const selected=localOnly ? local : useAnchor ? anchor : host;
+      if(selected)line.voice=selected;
+      speaking=line;
+      line.onstart=()=>{if(speaking===line)document.body.classList.add('talking');};
+      line.onend=line.onerror=e=>{
+        if(speaking!==line)return;
+        speaking=null;
+        document.body.classList.remove('talking');
+        if(e.error){
+          if(e.error==='canceled'||e.error==='interrupted')return;
+          if(!localOnly && local && !selected.localService)return play(index,true);
+          return voiceUnavailable();
+        }
+        const next=cues[index+1];
+        if(next)breakTimer=setTimeout(()=>play(index+1),next.pause??150);
+      };
+      speech.speak(line);
+    }catch{voiceUnavailable();}
+  }
+  play(0);
 }
 function voiceUnavailable(){
   autoVoice=false;
@@ -160,7 +215,7 @@ $('#readAloud').onclick=$('#voice').onclick=()=>{
   save('narrator',autoVoice);
   paintVoice();
   if(!autoVoice)hush();
-  else speak(stage==='setup'?'오늘의 게스트는 바로 당신입니다. 가장 화제가 될 답을 골라 주세요!':currentLine);
+  else speak(stage==='setup'?'어서 오세요! 어떤 답을 골라도, 저희가 기막힌 자막을 붙여 드립니다.':currentLine);
 };
 $('#replay').onclick=()=>speak(currentLine);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();});
@@ -257,9 +312,14 @@ function render(q) {
   });
   window.scrollTo(0,0);
   $('#prompt').focus({preventScroll:true});
-  if(studio){
-    const choices=q.left==null ? q.options.map((option,i)=>(i+1)+'번, '+option).join('. ') : '';
-    announce((q.left==null?(q.index+1)+'번 질문. ':'')+q.prompt+(choices?' … '+choices:''));
+  if(studio && q.left!=null)announce(q.prompt);
+  if(studio && q.left==null){
+    const ordinal=q.index===0?'첫':q.index+1===config.count?'마지막':counter(q.index+1);
+    const intro=ordinal==='마지막'?'마지막 질문입니다. ':ordinal+' 번째 질문입니다. ';
+    announce([
+      {text:intro+q.prompt},
+      ...q.options.map((option,i)=>({text:(i+1)+'번, '+option,role:'choice',pause:i===0?280:145}))
+    ]);
   }
   $('#clock').classList.remove('urgent');
   if(q.left==null){$('#clock span').textContent='무제한';return;}

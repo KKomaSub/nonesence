@@ -49,7 +49,7 @@ function modal(title,body){
   panel.innerHTML=`<div class="line"><h2>${title}</h2>${btn('close',icon('close'),'plain gray')}</div>${body}`;
   shade.hidden=false;panel.scrollTop=0;
 }
-function close(){shade.hidden=true;panel.innerHTML='';}
+function close(){if(readingList){stop();readingList=null;}shade.hidden=true;panel.innerHTML='';}
 function topbar(){
   $('.brand').innerHTML=state==='home'?'<img src="logo.svg" width="30" alt=""><b>퀴즈팝</b>':icon('back')+(state==='cast'?'홈':'끝내기');
   $('#voice').innerHTML=icon(settings.voice?'audio':'mute')+(settings.voice?'읽기 켜짐':'읽기 꺼짐');
@@ -69,8 +69,9 @@ function stop(){
   ++serial;clearTimeout(speechTimer);speech=null;Stage.stop();
   document.querySelectorAll('.reading').forEach(e=>e.classList.remove('reading'));
 }
-function narrate(lines,finish){
+function narrate(raw,finish){
   stop();
+  const lines=HostVoice.script(raw);
   if(!settings.voice || paused){if(finish) finish();return;}
   let i=0;
   function part(ok){
@@ -88,12 +89,16 @@ function narrate(lines,finish){
       if(finish)finish();
       return;
     }
-    const [text,target]=lines[i++];
+    const {text,target,rate,pitch,gap}=lines[i++];
     if(target && $(target)) $(target).classList.add('reading');
     const token=++serial;
+    speech=null;
+    speechTimer=setTimeout(()=>{
+    if(token!==serial)return;
     speech=part;
     speechTimer=setTimeout(()=>{if(token===serial){Stage.stop();part(false);}},Math.max(8500,text.length*320+2500));
-    Stage.speak(text,token);
+    Stage.speak(text,token,rate,pitch);
+    },gap);
   }
   part(true);
 }
@@ -106,7 +111,7 @@ const timeText=()=>settings.limit?settings.limit+'초':'무제한';
 const optionsText=()=>`${state==='cast'?'지인 특집':difficulty()} · ${state==='cast'?Math.min(settings.count,15):settings.count}문제 · ${timeText()}`;
 function home(){
   stop();clearInterval(clock);waiting=false;paused=false;
-  people=[];played=[];deck=[];log=[];feedbackList=[];Stage.release();
+  clearAll();deck=[];log=[];feedbackList=[];Stage.release();
   const show=settings.mode==='show';
   render('home',`<div class="poster">
     ${show?'<img class="title" src="show-title.svg" alt="억까 퀴즈쇼">':'<h1>'+modes[settings.mode]+'</h1>'}${host}</div>
@@ -132,11 +137,86 @@ function settingPanel(){
     <p>MC가 질문과 보기를 다 읽은 뒤 시간이 흘러요.</p>
     ${btn('close','확인','big yellow')}`);
 }
+let incoming=[],pool=[],readNames=true,readingList=null;
+function receive(rows,start){
+  if(state!=='cast')return;
+  if(start)incoming=[];
+  for(const row of rows)incoming.push(row);
+}
+function listed(initial){
+  if(state!=='cast'){incoming=[];Stage.resetBook();return;}
+  if(initial){Book.load(incoming);people=[];pool=[];}
+  else {
+    Book.update(incoming);
+    const matched=incoming.filter(x=>x.used).length;
+    toast(matched?matched+'명의 문자에서 소재를 확인했어요.':'일반 SMS가 없어 이름으로 진행해요.');
+  }
+  incoming=[];cast();
+}
+function clearAll(){
+  stop();incoming=[];pool=[];people=[];played=[];readNames=true;
+  Book.reset();Stage.resetBook();
+}
+function chooseCast(n){
+  const list=Book.active();
+  const allowed=new Map(list.map(p=>[p.id,p]));
+  const need=Math.min(n,list.length),chosen=[];
+  pool=pool.filter(id=>allowed.has(id));
+  while(chosen.length<need){
+    if(!pool.length)pool=Q.shuffle(list.map(g=>g.id).filter(id=>!chosen.includes(id)));
+    chosen.push(pool.pop());
+  }
+  return chosen.map(id=>allowed.get(id));
+}
+function listenNames(){
+  const rows=Book.active();
+  if(!rows.length)return;
+  stop();modal('이름 차례로 듣기',`<p>선택한 이름을 기기의 한국어 음성으로 읽어요.</p>
+    <div class="roll"><small id="position"></small><h2 id="rollName"></h2></div>
+    <div class="bookControls">${btn('before','이전') }${btn('hold','일시 정지') }${btn('after','다음')}</div>
+    ${btn('close','듣기 종료','big yellow')}`);
+  readingList={rows,at:0,paused:false};
+  settings.voice=true;topbar();playName();
+}
+function playName(){
+  const r=readingList;
+  if(!r)return;
+  r.paused=false;
+  const name=r.rows[r.at].name;
+  $('#position').textContent=(r.at+1)+' / '+r.rows.length;
+  $('#rollName').textContent=name;
+  $('[data-act=hold]').textContent='일시 정지';
+  $('[data-act=before]').disabled=r.at===0;
+  $('[data-act=after]').disabled=r.at===r.rows.length-1;
+  narrate([[name,'#rollName','name']],()=>{
+    if(readingList!==r)return;
+    if(!settings.voice || r.at+1>=r.rows.length){
+      r.paused=true;
+      $('[data-act=hold]').textContent=settings.voice?'처음부터 듣기':'다시 시도';
+      if(settings.voice)r.done=true;
+      return;
+    }
+    speechTimer=setTimeout(()=>{if(readingList===r&&!r.paused){r.at++;playName();}},240);
+  });
+}
+function nameSwitch(){
+  return btn('names',icon(readNames?'audio':'mute')+(readNames?'퀴즈에서 이름 읽기 켜짐':'퀴즈에서 이름 대신 게스트로 읽기'),'nameSwitch');
+}
 function cast(){
   stop();Stage.protect();
+  if(Book.count()){
+    const n=Book.active().length,k=Math.min(settings.count,15,n);
+    render('cast',`<div class="side">${host}<div><span class="air">지인 특집</span><h1>오늘의 출연진</h1></div></div>
+      <div class="card crew">${Book.html()}${nameSwitch()}</div>
+      ${btn('guest','맞춤 퀴즈 시작'+icon('arrow'),'big yellow')}
+      <div class="rosterNote">${n>k?'선택한 '+n+'명 중 이번 판에는 '+k+'명이 무작위로 나와요.':'선택한 '+n+'명이 돌아가며 등장해요.'}</div>
+      <div class="foot">${btn('menu',icon('settings')+optionsText(),'plain')}${btn('clear','명단 지우기','plain')}</div>`);
+    return;
+  }
+
   render('cast',`<div class="side">${host}<div><span class="air">지인 특집</span><h1>누구와 출연할까요?</h1></div></div>
     <div class="card crew">
-    ${people.length?`<div class="line"><h3>출연진 ${people.length} / 4</h3>${btn('clear','모두 지우기','plain purple')}</div>
+    ${people.length?`<div class="line"><h3>출연진 ${people.length}</h3>${btn('clear','모두 지우기','plain purple')}</div>
       <p>쓸 소재만 남겨 주세요. 여러 명이면 돌아가며 등장해요.</p>
       ${people.map((g,i)=>`<article class="member">
         <div class="line"><b>${esc(g.name)} <small>${g.used?'문자 '+g.used+'건 반영':'별명만 사용'}</small></b>${btn('remove:'+i,'빼기','plain gray')}</div>
@@ -144,22 +224,26 @@ function cast(){
       </article>`).join('')}`:`<h2>친구와 나눈 문자로 만드는<br>둘만의 억까 퀴즈</h2>
       <div class="clue">대화에 ‘ㅋㅋ’가 많다면?</div>
       <div class="sampleQ">“웃음 참기 결승에서 ‘ㅋ’를 보낸 게 들켰습니다. 항의하세요.”</div>`}
-    ${people.length<4?btn('pick',icon('person')+(people.length?'연락처 한 명 더 고르기':'연락처에서 한 명 고르기'),'big '+(people.length?'outline':'yellow'))+btn('manual','별명 입력 · 문자 붙여넣기','textbtn'):''}
+    ${people.length?nameSwitch():btn('loadbook',icon('person')+'연락처 전체 불러오기','big yellow')}
+    ${btn('pick',people.length?'연락처 한 명 더 고르기':'한 명만 고르기','big outline')}
+    ${btn('manual','별명 입력 · 문자 붙여넣기','textbtn')}
     </div>
     ${people.length?btn('guest','맞춤 퀴즈 시작'+icon('arrow'),'big yellow')+btn('menu',icon('settings')+optionsText(),'plain setup'):''}
-    <div class="privacy">${icon('shield')}<div>고른 이름과 번호만 불러와요. SMS는 별도 동의 후 이 기기에서 분석해요. 상대에게 알림이 가지 않아요. 홈으로 가면 지워져요.</div></div>
+    <div class="privacy">${icon('shield')}<div>동의한 범위에서만 이름과 번호를 읽어요. 문자 분석은 선택 사항이에요. 홈으로 가면 명단을 지워요.</div></div>
     ${people.length?'':btn('demo','예시 대화로 체험하기','plain setup')}`);
 }
 function guest(item){
-  if(state!=='cast' || people.length>=4)return;
+  if(state!=='cast' || Book.count())return;
   if(people.some(g=>g.name===item.name))return toast('같은 별명이 있어요. 다른 별명으로 추가해 주세요.');
   people.push(Object.assign({off:[]},item));cast();
 }
 function begin(personal){
   mode=personal?'guest':settings.mode;
   if(personal){
-    if(!people.length)return;
-    deck=Q.custom(guests,people,Math.min(15,settings.count),played);
+    const count=Math.min(15,settings.count);
+    const group=Book.count()?chooseCast(count):Q.shuffle(people).slice(0,count);
+    if(!group.length)return;
+    deck=Q.custom(guests,group,count,played);
     played=deck.map(q=>q.source);
   }else{
     const recent=read('seen',[]);
@@ -189,9 +273,11 @@ function ask(){
 }
 function readQuestion(first){
   const q=deck[index];
-  const lines=[[(index===activeCount-1?'마지막 질문입니다. ':index===0 && first?'억까 퀴즈쇼, 시작합니다. ':'')+(q.spoken||q.prompt),'.question']];
-  if(regular())lines[0][0]=q.prompt;
-  q.options.forEach((o,i)=>lines.push([(i+1)+'번. '+o,'.opt'+i]));
+  const lines=[];
+  if(!regular() && first && (index===0 || index===activeCount-1))lines.push([index===0?'자, 첫 질문입니다!':'이제, 마지막 질문이네요.','.question','intro']);
+  const question=mode==='guest' && !readNames?q.spoken:q.prompt;
+  lines.push([question,'.question',regular()?'classic':'question']);
+  q.options.forEach((o,i)=>lines.push([['일 번','이 번','삼 번','사 번'][i]+', '+o,'.opt'+i,regular()?'classic':'option']));
   if(waiting && settings.voice)$('#clock').textContent='낭독 중';
   narrate(lines,runClock);
 }
@@ -222,7 +308,7 @@ function readResult(){
   const r=log[index],edit=r.edit;
   if(r.excuse) narrate([['해명 속보! '+r.excuse[1],'.cut'],[r.excuse[2],'.say']]);
   else if(regular())narrate([[edit.title+' 정답은 '+r.q.options[r.q.correct],'.cut'],[edit.mc,'.say']]);
-  else narrate([['속보입니다. '+edit.title,'.cut'],[edit.mc,'.say']]);
+  else narrate([[(index===0?'속보입니다. ':'')+edit.title,'.cut'],[edit.mc,'.say']]);
 }
 function response(){
   const r=log[index],q=r.q,e=r.edit,second=r.excuse;
@@ -303,7 +389,7 @@ function review(){
 }
 function pause(){
   if(paused)return;
-  paused=true;stop();clearInterval(clock);
+  paused=true;stop();if(readingList)close();clearInterval(clock);
   if(state==='ask' && !waiting)stageTime+=performance.now()-anchor;
 }
 function resume(){
@@ -317,8 +403,8 @@ function resume(){
 function back(){
   if(!shade.hidden){close();return;}
   if(state==='home'){Stage.exit();return;}
-  if(state==='finish' || (state==='cast' && !people.length)){home();return;}
-  modal('홈으로 돌아갈까요?',`<p>${people.length?'출연자와 대화 분석 결과가 지워져요.':'진행 중인 기록은 남지 않아요.'}</p>
+  if(state==='finish' || (state==='cast' && !people.length && !Book.count())){home();return;}
+  modal('홈으로 돌아갈까요?',`<p>${people.length||Book.count()?'출연자와 대화 분석 결과가 지워져요.':'진행 중인 기록은 남지 않아요.'}</p>
     ${btn('home','끝내고 홈으로','big yellow')}${btn('close','계속하기','textbtn')}`);
 }
 function replay(){
@@ -326,8 +412,9 @@ function replay(){
   if(state==='ask')readQuestion(false);
   else if(state==='response')readResult();
 }
-function erase(){if(people.length || state==='cast')home();}
-window.Show={guest,spoken,pause,resume,back,erase};
+function erase(){if(people.length || Book.count() || state==='cast')home();}
+Book.init({modal,close,stop,cast,toast,esc,icon,analyze:()=>Stage.analyze(JSON.stringify(Book.active().map(g=>g.id)))});
+window.Show={guest,spoken,pause,resume,back,erase,batch:receive,listed};
 document.addEventListener('click',e=>{
   if(e.target===shade){close();return;}
   const el=e.target.closest('[data-act]');
@@ -353,7 +440,21 @@ document.addEventListener('click',e=>{
     case 'manual':Stage.manual();break;
     case 'demo':guest({name:'예시 친구',used:16,meet:4,laugh:8,food:5});break;
     case 'remove':people.splice(+a,1);played=[];cast();break;
-    case 'clear':people=[];played=[];cast();break;
+    case 'clear':clearAll();cast();break;
+    case 'loadbook':Stage.loadAll();break;
+    case 'readbook':listenNames();break;
+    case 'names':readNames=!readNames;cast();break;
+    case 'before':case 'after':
+      if(readingList){
+        const r=readingList;r.done=false;
+        r.at=Math.max(0,Math.min(r.rows.length-1,r.at+(act==='before'?-1:1)));playName();
+      }break;
+    case 'hold':
+      if(readingList){
+        const r=readingList;
+        if(r.paused){settings.voice=true;topbar();if(r.done){r.done=false;r.at=0;}playName();}
+        else {r.paused=true;stop();el.textContent='계속 듣기';}
+      }break;
     case 'toggle':{
       const off=people[+a].off;
       if(off.includes(b))off.splice(off.indexOf(b),1);else off.push(b);
